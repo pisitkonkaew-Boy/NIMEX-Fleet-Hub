@@ -1266,6 +1266,7 @@
     };
   }
 
+  window.HUB_FRAMES = { load: frameFor };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) ไม่ต้องโหลดหน้าซ้ำ */
   window.HUB_REPORT = { open: open, onShared: function () { EDIT = null; }, _calc: calc, _period: period,
     /* ใช้ทดสอบเท่านั้น */
     _t: { set: function (last, ui, acts) { LAST = last; Object.assign(UI, ui || {}); if (acts) AP.actions = acts; last.res.forEach(function (o) { o.st = status(o.k, o.v, o.pv); o.better = better(o.k, o.d); }); }, line: function () { return LAST.line; }, ap: function () { renderAp(); return ($('repAp') || {}).innerHTML || ''; }, render: function () { return assets().then(renderSlides).then(function () { return SLIDES.map(function (x) { return { t: x.t, svg: x.svg, kind: x.kind }; }).concat([{ t: 'story', svg: LAST.story.svg }]); }); },

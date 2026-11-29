@@ -30,6 +30,7 @@
     right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
     logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+    pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
     report: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 16v-3M12 16V9M16 16v-5"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
@@ -310,11 +311,12 @@
     var k = '<div class="kpi"><b>' + on.length + '</b><span>ระบบที่เปิดใช้' + (admin && on.length < all().length ? ' · ซ่อน ' + (all().length - on.length) : '') + '</span></div>';
     G.forEach(function (g) { k += '<div class="kpi"><b>' + on.filter(function (s) { return groupOf(s) === g.id; }).length + '<small>/' + slotsOf(g.id) + '</small></b><span>' + esc(g.short) + '</span></div>'; });
     $('hero').innerHTML = '<div><h2>ศูนย์รวม Dashboard ระบบรถ</h2><p>เลือกระบบที่ต้องการดู ระบบจะเปิดในแท็บใหม่' + (admin ? ' · ลิงก์ทุกใบเปิดในโหมดผู้ดูแล (เข้าสู่ระบบอัตโนมัติ)' : '') + '</p>' +
-      (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
+      (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="openHealth">' + ic('pulse') + '<span>' + esc(window.HUB_HEALTH ? window.HUB_HEALTH.label() : 'สุขภาพข้อมูล') + '</span></button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
       '</div><div class="kpis k' + Math.min(4, G.length + 1) + '">' + k + '</div>';
     if (admin) {
       $('addGroup').onclick = function () { editGroup(null); };
       $('openReport').onclick = function () { if (window.HUB_REPORT) window.HUB_REPORT.open(); else toast('กำลังโหลดศูนย์รายงาน…'); };
+      $('openHealth').onclick = function () { if (window.HUB_HEALTH) window.HUB_HEALTH.open(); else toast('กำลังโหลด…'); };
     }
   }
 
@@ -332,7 +334,7 @@
       out += '<button type="button" class="act vis" data-id="' + s.id + '" aria-pressed="' + !hid + '" title="' + (hid ? 'ซ่อนจากผู้ชมอยู่ — กดเพื่อแสดง' : 'แสดงอยู่ — กดเพื่อซ่อน') + '">' + ic(hid ? 'eyeoff' : 'eye') + '<span>' + (hid ? 'ซ่อนอยู่' : 'แสดง') + '</span></button></div>';
     }
     out += '<a class="card" href="' + esc(href(s)) + '" target="_blank" rel="noopener"><div class="h"><div class="ic">' + ic(s.icon) + '</div><div><h4>' + esc(s.name) + '</h4><div class="th">' + esc(s.th) + '</div></div></div>' +
-      '<p>' + esc(s.desc) + '</p><div class="f"><span class="url">' + esc(shortUrl(s)) + '</span><span class="go">เปิดแดชบอร์ด ' + ic('ext') + '</span></div></a>';
+      '<p>' + esc(s.desc) + '</p><div class="f">' + (admin && window.HUB_HEALTH ? window.HUB_HEALTH.badge(s.id) : '') + '<span class="url">' + esc(shortUrl(s)) + '</span><span class="go">เปิดแดชบอร์ด ' + ic('ext') + '</span></div></a>';
     if (admin) out += '</div>';
     return out;
   }
@@ -431,6 +433,6 @@
     }, 50);
   }
   function signIn() { if (storedKey()) return; $('pwT').textContent = 'เข้าสู่ระบบผู้ดูแล'; $('login').querySelector('p').textContent = 'ใส่รหัสครั้งเดียว ระบบย่อยทุกตัวของ NIMEX จะเปิดเป็นผู้ดูแลอัตโนมัติ จนกว่าจะกด "ออกจากระบบ"'; getKey().then(function () { toast('เข้าสู่ระบบผู้ดูแลแล้ว'); }).catch(function () {}); }
-  window.HUB_APP = { getKey: getKey, post: post, toast: toast, ic: ic, esc: esc, storedKey: storedKey, save: function (settings, msg) { return save(settings, msg, function () {}); }, get groups() { return G; }, inGroup: inGroup, byId: byId };
+  window.HUB_APP = { getKey: getKey, post: post, toast: toast, ic: ic, esc: esc, storedKey: storedKey, save: function (settings, msg) { return save(settings, msg, function () {}); }, get groups() { return G; }, inGroup: inGroup, byId: byId, href: href, refreshCards: function () { renderCards(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

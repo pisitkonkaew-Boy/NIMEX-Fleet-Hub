@@ -1,7 +1,7 @@
 /* NIMEX Fleet Hub — ทะเบียนระบบ
    เพิ่ม/ลบระบบได้ที่นี่ แล้วเพิ่มเลข HUB_V เพื่อล้างแคชผู้ชม
    ลำดับ ย้ายกลุ่ม ซ่อน/แสดง ชื่อกลุ่ม และจำนวนแถว ผู้ดูแลปรับเองได้ในโหมด #admin (ค่าที่บันทึกใน Sheet ของ Hub จะใช้แทนค่าในไฟล์นี้) */
-window.HUB_V = 11;
+window.HUB_V = 12;
 /* Apps Script ของ Hub (ลงท้าย /exec) ใช้เก็บค่าที่ผู้ดูแลตั้งให้ผู้ชมทุกคนเห็นเหมือนกัน */
 window.HUB_API = 'https://script.google.com/macros/s/AKfycbxQuPWvrty_9puGb3yPXoY6AlAlPNmAdW-ddAN-3lHIy8CCjJqDZcJhwx1b9fveZwlg/exec';
 window.HUB_STYLE = 'a';   /* หน้าตาเริ่มต้น: a = Navy Classic, b = Command Night */
@@ -11,6 +11,12 @@ window.HUB_GROUPS = [
   { id: 'daily', name: 'Daily Report', short: 'Daily', icon: 'clock', rows: 3 },
   { id: 'monthly', name: 'Monthly Report', short: 'Monthly', icon: 'chart', rows: 2 }
 ];
+/* สุขภาพข้อมูล (health.js เฉพาะผู้ดูแล): เกณฑ์ข้อมูลค้าง
+   D = ระบบรายวัน: ok = ห่างจากวันนี้ไม่เกินกี่วันถือว่าปกติ, warn = ไม่เกินกี่วันถือว่าเฝ้าดู (เกินนั้น = ค้าง)
+   M = ระบบรายเดือน: grace = ถ้ายังไม่มีข้อมูลเดือนก่อน ให้รอได้ถึงวันที่เท่าไรของเดือน
+   auto = ตรวจเองเบื้องหลังเมื่อผู้ดูแลเปิด Hub และผลเก่ากว่ากี่ชั่วโมง (0 = ไม่ตรวจเอง)
+   ตั้งรายระบบได้ เช่น operator: { cad: 'M', grace: 25 } หรือ fleet: { ok: 1, warn: 3 } */
+window.HUB_FRESH = { D: { ok: 2, warn: 4 }, M: { grace: 10 }, auto: 12 };
 /* hidden: true = ซ่อนจากผู้ชมเป็นค่าเริ่มต้น */
 window.HUB_SYSTEMS = [
   { id: 'car', group: 'daily', name: 'Car Performance', th: 'ผลรถบริษัท',
