@@ -1,7 +1,7 @@
 /* NIMEX Fleet Hub — ทะเบียนระบบ
    เพิ่ม/ลบระบบได้ที่นี่ แล้วเพิ่มเลข HUB_V เพื่อล้างแคชผู้ชม
    ลำดับ ย้ายกลุ่ม ซ่อน/แสดง ชื่อกลุ่ม และจำนวนแถว ผู้ดูแลปรับเองได้ในโหมด #admin (ค่าที่บันทึกใน Sheet ของ Hub จะใช้แทนค่าในไฟล์นี้) */
-window.HUB_V = 15;
+window.HUB_V = 16;
 /* Apps Script ของ Hub (ลงท้าย /exec) ใช้เก็บค่าที่ผู้ดูแลตั้งให้ผู้ชมทุกคนเห็นเหมือนกัน */
 window.HUB_API = 'https://script.google.com/macros/s/AKfycbxQuPWvrty_9puGb3yPXoY6AlAlPNmAdW-ddAN-3lHIy8CCjJqDZcJhwx1b9fveZwlg/exec';
 window.HUB_STYLE = 'a';   /* หน้าตาเริ่มต้น: a = Navy Classic, b = Command Night */
@@ -27,6 +27,13 @@ window.HUB_IMPORT = {
   NIMEX016267: ['pickup'],
   NIMEX016269: ['d2d'],
   NIMEX016402: ['checkin-daily']
+};
+/* ระบบที่คำนวณจากรายงาน 2 ตัวรวมกัน: ถ้าวางมาตัวเดียว Hub ใช้ไฟล์คู่ล่าสุดที่จำไว้ในเบราว์เซอร์นี้
+   match: 'range' = ต้องช่วงวันที่ตรงกันเท่านั้น (Car แทนที่ตามวันของรายงานรายได้ ถ้าไฟล์น้ำมันกว้างกว่า วันอื่นจะซ้ำ)
+          'month' = เดือนเดียวกันพอ (Driver แทนที่แต่ละรายงานตามวันของไฟล์นั้นเอง) */
+window.HUB_IMPORT_PAIRS = {
+  car: { need: ['NIMEX06006', 'NIMEX026084'], match: 'range' },
+  driver: { need: ['NIMEX06006', 'NIMEX026001'], match: 'month' }
 };
 /* hidden: true = ซ่อนจากผู้ชมเป็นค่าเริ่มต้น */
 window.HUB_SYSTEMS = [
