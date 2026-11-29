@@ -19,18 +19,24 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   /* ---------- ระบุรายงานจากเนื้อไฟล์ (15 แถวแรกของทุกชีต) แล้วค่อยดูชื่อไฟล์ ---------- */
+  /* ช่วงวันที่ในหัวรายงาน เช่น "ตั้งแต่ 22/11/2569 ถึง 27/11/2569" → ['2026-11-22','2026-11-27'] */
+  var RANGE_RE = /(\d{1,2})\/(\d{1,2})\/(\d{4})\s*(?:ถึง|-|–)\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+  function isoOf(d, m, y) { y = +y; if (y > 2400) y -= 543; return y + '-' + ('0' + +m).slice(-2) + '-' + ('0' + +d).slice(-2); }
+  function dTh(iso) { if (!iso) return ''; var p = iso.split('-'); return +p[2] + '/' + +p[1] + '/' + String(+p[0] + 543).slice(2); }
   function sniff(f) {
     var byName = (f.name.match(CODE_RE) || [])[0] || null;
-    if (/\.json$/i.test(f.name)) return Promise.resolve(byName);
+    if (/\.json$/i.test(f.name)) return Promise.resolve({ code: byName });
     return f.arrayBuffer().then(function (b) {
-      var wb = window.XLSX.read(b, { type: 'array', sheetRows: 15 }), code = null;
+      var wb = window.XLSX.read(b, { type: 'array', sheetRows: 15 }), code = null, range = null;
       wb.SheetNames.some(function (n) {
-        var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
-        rows.some(function (r) { return (r || []).some(function (c) { var m = c != null && String(c).match(CODE_RE); if (m) code = m[0]; return !!m; }); });
+        var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: null });
+        rows.forEach(function (r) { (r || []).forEach(function (c) { if (c == null) return; var t = String(c), m;
+          if (!code && (m = t.match(CODE_RE))) code = m[0];
+          if (!range && (m = t.match(RANGE_RE))) range = [isoOf(m[1], m[2], m[3]), isoOf(m[4], m[5], m[6])]; }); });
         return !!code;
       });
-      return code || byName;
-    }).catch(function () { return byName; });
+      return { code: code || byName, from: range && range[0], to: range && range[1] };
+    }).catch(function () { return { code: byName }; });
   }
 
   /* ---------- หน้าระบบย่อยแบบผู้ดูแล ---------- */
@@ -75,7 +81,7 @@
     if (!ST || ST.phase !== 'pick') reset();
     ST.busy = true; paint();
     loadLib(XLSX_URL).then(function () {
-      return Promise.all(list.map(function (f) { return sniff(f).then(function (code) { return { f: f, code: code }; }); }));
+      return Promise.all(list.map(function (f) { return sniff(f).then(function (r) { return { f: f, code: r.code, from: r.from || null, to: r.to || null }; }); }));
     }).then(function (xs) {
       xs.forEach(function (x) { ST.files = ST.files.filter(function (y) { return y.f.name !== x.f.name; }); ST.files.push(x); });
       ST.busy = false; paint();
@@ -164,9 +170,13 @@
       h += '<label class="imp-drop" id="impDrop"><input type="file" id="impFile" multiple accept=".xlsx,.xls"><b>ลากไฟล์มาวาง หรือกดเพื่อเลือก</b><span>เลือกได้หลายไฟล์พร้อมกัน · ' + Object.keys(ROUTE).join(' · ') + '</span></label>';
       if (ST.busy) h += '<p class="imp-note">กำลังดูว่าเป็นรายงานอะไร…</p>';
       if (ST.files.length) {
-        h += '<table class="hh-t"><thead><tr><th>ไฟล์</th><th>รายงาน</th><th>ส่งไปที่</th><th><span class="sr">เอาออก</span></th></tr></thead><tbody>' + ST.files.map(function (x) {
+        var ends = ST.files.filter(function (x) { return x.to; }), maxTo = ends.reduce(function (m, x) { return x.to > m ? x.to : m; }, '');
+        var short = ends.filter(function (x) { return x.to < maxTo; });
+        if (short.length) h += '<div class="imp-warn" role="alert"><b>⚠️ ช่วงวันที่ของไฟล์ไม่เท่ากัน</b><span>' + short.map(function (x) { return esc((x.code || x.f.name) + ' ถึง ' + dTh(x.to)); }).join(' · ') + ' — แต่ไฟล์อื่นถึง ' + esc(dTh(maxTo)) + '</span><small>ตรวจว่าดึงรายงานครบช่วงหรือยัง ถ้าตั้งใจให้ต่างกัน อ่านไฟล์ต่อได้เลย</small></div>';
+        h += '<table class="hh-t"><thead><tr><th>ไฟล์</th><th>รายงาน</th><th>ช่วงวันที่</th><th>ส่งไปที่</th><th><span class="sr">เอาออก</span></th></tr></thead><tbody>' + ST.files.map(function (x) {
           var r = ROUTE[x.code] || [];
           return '<tr class="' + (r.length ? '' : 'st-stale') + '"><td data-l="ไฟล์"><b>' + esc(x.f.name) + '</b><small>' + (x.f.size / 1048576).toFixed(1) + ' MB</small></td><td data-l="รายงาน">' + esc(x.code || 'ไม่รู้จัก') + '</td>' +
+            '<td data-l="ช่วงวันที่"' + (x.to && x.to < maxTo ? ' class="imp-short"' : '') + '>' + (x.from ? esc(dTh(x.from) + ' – ' + dTh(x.to)) : '—') + '</td>' +
             '<td data-l="ส่งไปที่">' + (r.length ? r.map(function (id) { return esc(nameOf(id)); }).join(', ') : '<span class="hb st-stale">ไม่มีระบบที่ใช้</span>') + '</td>' +
             '<td><button type="button" class="hh-go" data-imp="rm" data-f="' + esc(x.f.name) + '" aria-label="เอาไฟล์ ' + esc(x.f.name) + ' ออก">✕</button></td></tr>';
         }).join('') + '</tbody></table>';
