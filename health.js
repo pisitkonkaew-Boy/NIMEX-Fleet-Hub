@@ -121,6 +121,9 @@
   function run() {
     if (RUNNING) return;
     RUNNING = true; RES = { at: Date.now(), r: {} };
+    /* โหลดหน้าระบบใหม่ทุกครั้งที่ตรวจ: หน้าที่ศูนย์รายงานเปิดค้างไว้นานอาจยังเป็นข้อมูลเก่า (ยกเว้นตอนศูนย์รายงานเปิดอยู่) */
+    var rep = document.getElementById('rep');
+    if (window.HUB_FRAMES && window.HUB_FRAMES.drop && !(rep && !rep.hidden)) Object.keys(AD).forEach(function (id) { window.HUB_FRAMES.drop(id); });
     var list = systems(), q = list.slice();
     list.forEach(function (s) { RES.r[s.id] = { st: 'load' }; });
     paint();
