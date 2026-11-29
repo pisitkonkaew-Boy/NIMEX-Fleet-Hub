@@ -59,7 +59,12 @@
   }
   function cleanHtml(h) {
     var d = document.createElement('div'); d.innerHTML = h || '';
-    [].forEach.call(d.querySelectorAll('button,input,script,style'), function (b) { b.remove(); });
+    [].forEach.call(d.querySelectorAll('button,input,select,textarea,script,style,link,iframe'), function (b) { b.remove(); });
+    /* คลาสของระบบย่อยอาจชนกับของ Hub (เช่น .rep = หน้าต่างศูนย์รายงาน) → เติม x- นำหน้าทุกคลาส และตัด style/id ออก */
+    [].forEach.call(d.querySelectorAll('*'), function (el) {
+      if (el.className && typeof el.className === 'string') el.className = el.className.split(/\s+/).filter(Boolean).map(function (c) { return 'x-' + c; }).join(' ');
+      el.removeAttribute('style'); el.removeAttribute('id');
+    });
     return d.innerHTML;
   }
 
