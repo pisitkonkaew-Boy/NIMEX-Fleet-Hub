@@ -163,18 +163,29 @@
     if (!ids.length) return;
     Object.keys(ST.sys).forEach(function (id) { var x = ST.sys[id]; if (x.state === 'ready' && !x.on) { x.state = 'off'; x.msg = 'ไม่ได้เลือกบันทึก'; } });
     ST.phase = 'save'; paint();
+    saveList(ids);
+  }
+  /* "busy" = Apps Script ของระบบนั้นกำลังเขียนงานอื่นอยู่ (ล็อกไม่ว่างเกิน 30 วินาที) → รอแล้วลองใหม่เอง 2 ครั้ง
+     ปลอดภัยเพราะทุกระบบแทนที่ข้อมูลตามวันที่/เลขที่ ส่งซ้ำไม่ทำให้ข้อมูลซ้ำ */
+  function commitOne(x, left) {
+    return Promise.resolve().then(function () { return x.X.commit(); }).then(function (r) {
+      if (r && r.ok) { x.state = 'done'; x.msg = 'บันทึกแล้ว'; paint(); return; }
+      var m = (r && r.msg) || 'บันทึกไม่สำเร็จ';
+      if (/busy|กำลังบันทึกงานอื่น/i.test(m) && left > 0) { x.msg = 'ระบบปลายทางกำลังทำงานอื่น รอ 20 วินาทีแล้วลองใหม่…'; paint(); return wait(20000).then(function () { x.msg = 'กำลังลองบันทึกใหม่…'; paint(); return commitOne(x, left - 1); }); }
+      x.state = 'fail'; x.msg = m + (/busy/i.test(m) ? ' (ระบบปลายทางยังไม่ว่าง กด "ลองบันทึกใหม่" ได้ ส่งซ้ำไม่ทำให้ข้อมูลซ้ำ)' : ''); paint();
+    }, function (e) { x.state = 'fail'; x.msg = 'บันทึกไม่สำเร็จ: ' + (e && e.message || e); paint(); });
+  }
+  function saveList(ids) {
+    ST.phase = 'save'; paint();
     ids.reduce(function (ch, id) {
-      return ch.then(function () {
-        var x = ST.sys[id]; x.state = 'saving'; paint();
-        return Promise.resolve().then(function () { return x.X.commit(); }).then(function (r) {
-          x.state = r && r.ok ? 'done' : 'fail'; x.msg = r && r.ok ? 'บันทึกแล้ว' : (r && r.msg) || 'บันทึกไม่สำเร็จ'; paint();
-        }, function (e) { x.state = 'fail'; x.msg = 'บันทึกไม่สำเร็จ: ' + (e && e.message || e); paint(); });
-      });
+      return ch.then(function () { var x = ST.sys[id]; x.state = 'saving'; x.msg = ''; paint(); return commitOne(x, 2); });
     }, Promise.resolve()).then(function () {
-      ST.phase = 'done';
-      /* ทิ้งหน้าที่ศูนย์รายงาน/สุขภาพข้อมูลโหลดไว้ แล้วตรวจสุขภาพข้อมูลใหม่ด้วยข้อมูลล่าสุด */
+      ST.phase = 'done'; ST.saved = (ST.saved || []).concat(ids);
+      /* ทิ้งหน้าที่ศูนย์รายงาน/สุขภาพข้อมูลโหลดไว้ แล้วตรวจสุขภาพข้อมูลใหม่ด้วยข้อมูลล่าสุด
+         หน้าของระบบที่บันทึกไม่สำเร็จเก็บไว้ เพื่อกด "ลองบันทึกใหม่" ได้โดยไม่ต้องอ่านไฟล์ใหม่ */
       ids.forEach(function (id) { if (window.HUB_FRAMES && window.HUB_FRAMES.drop) window.HUB_FRAMES.drop(id); });
-      dropFrames(); paint();
+      Object.keys(ST.sys).forEach(function (id) { var x = ST.sys[id]; if (x.state !== 'fail' && x.frame) { try { x.frame.remove(); } catch (e) {} x.frame = null; x.X = null; } });
+      paint();
       if (ids.some(function (id) { return ST.sys[id].state === 'done'; })) memSave(ST.files.filter(function (x) { return x.code && (x.from || x.to); }));
       if (window.HUB_HEALTH) setTimeout(function () { window.HUB_HEALTH.run(); }, 1500);
     });
@@ -197,7 +208,8 @@
     d.addEventListener('change', function (e) { if (e.target.id === 'impFile') { addFiles(e.target.files); e.target.value = ''; } if (e.target.dataset.on) { ST.sys[e.target.dataset.on].on = e.target.checked; paint(); } });
     d.addEventListener('click', function (e) {
       var b = e.target.closest('[data-imp]'); if (!b) return; var a = b.dataset.imp;
-      if (a === 'read') readAll(); if (a === 'save') commitAll(); if (a === 'again') { reset(); paint(); }
+      if (a === 'read') readAll();
+      if (a === 'retry') { var fl = Object.keys(ST.sys).filter(function (id) { return ST.sys[id].state === 'fail' && ST.sys[id].X; }); if (fl.length) saveList(fl); } if (a === 'save') commitAll(); if (a === 'again') { reset(); paint(); }
       if (a === 'memclear') { memClear().then(function () { APP.toast('ล้างไฟล์ที่จำไว้แล้ว'); paint(); }); }
       if (a === 'rm') { ST.files = ST.files.filter(function (x) { return x.f.name !== b.dataset.f; }); paint(); }
     });
@@ -249,7 +261,8 @@
           (x.html && x.state !== 'done' ? '<details class="imp-plan"' + (x.state === 'ready' || x.state === 'nothing' ? ' open' : '') + '><summary>ตัวอย่างจากระบบ</summary><div>' + x.html + '</div></details>' : '') + '</section>';
       }).join('');
       if (ST.phase === 'review') h += '<div class="imp-acts"><button type="button" class="btn sec" data-imp="again">เริ่มใหม่</button><button type="button" class="btn pri" data-imp="save"' + (nOn ? '' : ' disabled') + '>บันทึกลง ' + nOn + ' ระบบ</button></div>';
-      if (ST.phase === 'done') h += '<div class="imp-acts"><button type="button" class="btn pri" data-imp="again">เติมไฟล์ชุดใหม่</button></div>';
+      var nFail = ids.filter(function (id) { return ST.sys[id].state === 'fail' && ST.sys[id].X; }).length;
+      if (ST.phase === 'done') h += '<div class="imp-acts">' + (nFail ? '<button type="button" class="btn sec" data-imp="retry">ลองบันทึกใหม่ (' + nFail + ' ระบบ)</button>' : '') + '<button type="button" class="btn pri" data-imp="again">เติมไฟล์ชุดใหม่</button></div>';
     }
     el.innerHTML = h;
   }
