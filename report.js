@@ -57,13 +57,13 @@
   function fileTag(p) { return MODES[p.mode].file + '_' + (p.mode === 'D' ? p.a : p.mode === 'W' ? p.a + '_to_' + p.b.slice(5) : p.a.slice(0, 7)); }
 
   /* ---------- loading systems in hidden frames ---------- */
-  var FR = {}, ST = {};   /* ST[sys] = {state:'loading'|'ready'|'error', latest, msg} */
+  var FR = {}, ST = {}, FE = {};   /* ST[sys] = {state:'loading'|'ready'|'error', latest, msg} */
   function frameFor(sys) {
     if (FR[sys]) return FR[sys];
     var ad = AD[sys]; if (!ad) return null;
     var host = $('repFrames'); if (!host) { host = document.createElement('div'); host.id = 'repFrames'; host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:fixed;left:-4000px;top:0;width:1400px;height:900px;overflow:hidden;visibility:hidden'; document.body.appendChild(host); }
     var f = document.createElement('iframe'); f.title = ad.repo; f.style.cssText = 'width:1400px;height:900px;border:0'; f.src = '/' + ad.repo + '/';
-    host.appendChild(f); ST[sys] = { state: 'loading' };
+    host.appendChild(f); FE[sys] = f; ST[sys] = { state: 'loading' };
     FR[sys] = new Promise(function (res) {
       var t0 = Date.now();
       (function poll() {
@@ -1266,7 +1266,9 @@
     };
   }
 
-  window.HUB_FRAMES = { load: frameFor };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) ไม่ต้องโหลดหน้าซ้ำ */
+  /* drop: ทิ้งหน้าที่โหลดไว้หลังเติมไฟล์ใหม่ (import.js) ครั้งต่อไปจะโหลดข้อมูลล่าสุด */
+  function dropFrame(sys) { try { if (FE[sys]) FE[sys].remove(); } catch (e) {} delete FE[sys]; delete FR[sys]; delete ST[sys]; Object.keys(CACHE).forEach(function (k) { if (k.indexOf(sys + '|') === 0) delete CACHE[k]; }); renderStatus(); }
+  window.HUB_FRAMES = { load: frameFor, drop: dropFrame };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) และ import.js (ศูนย์เติมไฟล์) */
   window.HUB_REPORT = { open: open, onShared: function () { EDIT = null; }, _calc: calc, _period: period,
     /* ใช้ทดสอบเท่านั้น */
     _t: { set: function (last, ui, acts) { LAST = last; Object.assign(UI, ui || {}); if (acts) AP.actions = acts; last.res.forEach(function (o) { o.st = status(o.k, o.v, o.pv); o.better = better(o.k, o.d); }); }, line: function () { return LAST.line; }, ap: function () { renderAp(); return ($('repAp') || {}).innerHTML || ''; }, render: function () { return assets().then(renderSlides).then(function () { return SLIDES.map(function (x) { return { t: x.t, svg: x.svg, kind: x.kind }; }).concat([{ t: 'story', svg: LAST.story.svg }]); }); },

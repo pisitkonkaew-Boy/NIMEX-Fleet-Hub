@@ -1,7 +1,7 @@
 /* NIMEX Fleet Hub — ทะเบียนระบบ
    เพิ่ม/ลบระบบได้ที่นี่ แล้วเพิ่มเลข HUB_V เพื่อล้างแคชผู้ชม
    ลำดับ ย้ายกลุ่ม ซ่อน/แสดง ชื่อกลุ่ม และจำนวนแถว ผู้ดูแลปรับเองได้ในโหมด #admin (ค่าที่บันทึกใน Sheet ของ Hub จะใช้แทนค่าในไฟล์นี้) */
-window.HUB_V = 12;
+window.HUB_V = 13;
 /* Apps Script ของ Hub (ลงท้าย /exec) ใช้เก็บค่าที่ผู้ดูแลตั้งให้ผู้ชมทุกคนเห็นเหมือนกัน */
 window.HUB_API = 'https://script.google.com/macros/s/AKfycbxQuPWvrty_9puGb3yPXoY6AlAlPNmAdW-ddAN-3lHIy8CCjJqDZcJhwx1b9fveZwlg/exec';
 window.HUB_STYLE = 'a';   /* หน้าตาเริ่มต้น: a = Navy Classic, b = Command Night */
@@ -17,6 +17,17 @@ window.HUB_GROUPS = [
    auto = ตรวจเองเบื้องหลังเมื่อผู้ดูแลเปิด Hub และผลเก่ากว่ากี่ชั่วโมง (0 = ไม่ตรวจเอง)
    ตั้งรายระบบได้ เช่น operator: { cad: 'M', grace: 25 } หรือ fleet: { ok: 1, warn: 3 } */
 window.HUB_FRESH = { D: { ok: 2, warn: 4 }, M: { grace: 10 }, auto: 12 };
+/* ศูนย์เติมไฟล์ (import.js เฉพาะผู้ดูแล): รหัสรายงาน → ระบบที่ใช้ (id ใน HUB_SYSTEMS)
+   ระบบย่อยต้องมี window.NX_IMPORT จึงรับไฟล์จาก Hub ได้ ระบบที่ยังไม่มีจะขึ้น "ยังไม่รองรับ" */
+window.HUB_IMPORT = {
+  NIMEX06006: ['car', 'driver', 'fleet', 'inbound'],
+  NIMEX026084: ['car'],
+  NIMEX026001: ['driver', 'fleet', 'vehicle'],
+  NIMEX012175: ['fleet'],
+  NIMEX016267: ['pickup'],
+  NIMEX016269: ['d2d'],
+  NIMEX016402: ['checkin-daily']
+};
 /* hidden: true = ซ่อนจากผู้ชมเป็นค่าเริ่มต้น */
 window.HUB_SYSTEMS = [
   { id: 'car', group: 'daily', name: 'Car Performance', th: 'ผลรถบริษัท',

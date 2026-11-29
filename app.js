@@ -30,6 +30,7 @@
     right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
     logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
     pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
     report: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 16v-3M12 16V9M16 16v-5"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
@@ -311,11 +312,12 @@
     var k = '<div class="kpi"><b>' + on.length + '</b><span>ระบบที่เปิดใช้' + (admin && on.length < all().length ? ' · ซ่อน ' + (all().length - on.length) : '') + '</span></div>';
     G.forEach(function (g) { k += '<div class="kpi"><b>' + on.filter(function (s) { return groupOf(s) === g.id; }).length + '<small>/' + slotsOf(g.id) + '</small></b><span>' + esc(g.short) + '</span></div>'; });
     $('hero').innerHTML = '<div><h2>ศูนย์รวม Dashboard ระบบรถ</h2><p>เลือกระบบที่ต้องการดู ระบบจะเปิดในแท็บใหม่' + (admin ? ' · ลิงก์ทุกใบเปิดในโหมดผู้ดูแล (เข้าสู่ระบบอัตโนมัติ)' : '') + '</p>' +
-      (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="openHealth">' + ic('pulse') + '<span>' + esc(window.HUB_HEALTH ? window.HUB_HEALTH.label() : 'สุขภาพข้อมูล') + '</span></button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
+      (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="openImport">' + ic('upload') + 'เติมไฟล์รายงาน</button><button type="button" class="btn sec" id="openHealth">' + ic('pulse') + '<span>' + esc(window.HUB_HEALTH ? window.HUB_HEALTH.label() : 'สุขภาพข้อมูล') + '</span></button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
       '</div><div class="kpis k' + Math.min(4, G.length + 1) + '">' + k + '</div>';
     if (admin) {
       $('addGroup').onclick = function () { editGroup(null); };
       $('openReport').onclick = function () { if (window.HUB_REPORT) window.HUB_REPORT.open(); else toast('กำลังโหลดศูนย์รายงาน…'); };
+      $('openImport').onclick = function () { if (window.HUB_IMPORT_UI) window.HUB_IMPORT_UI.open(); else toast('กำลังโหลด…'); };
       $('openHealth').onclick = function () { if (window.HUB_HEALTH) window.HUB_HEALTH.open(); else toast('กำลังโหลด…'); };
     }
   }

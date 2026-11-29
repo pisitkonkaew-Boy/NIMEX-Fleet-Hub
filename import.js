@@ -1,0 +1,189 @@
+/* NIMEX Fleet Hub — ศูนย์เติมไฟล์ (เฉพาะผู้ดูแล)
+   วางไฟล์รายงานครั้งเดียวที่ Hub → ระบุรหัสรายงานจากเนื้อไฟล์ (เช่น NIMEX06006) → ส่งให้ทุกระบบที่ใช้รายงานนั้น
+   วิธีส่ง: เปิดหน้าระบบย่อยแบบผู้ดูแลไว้เบื้องหลัง (iframe โดเมนเดียวกัน เข้าสู่ระบบด้วยรหัสที่ใส่ไว้ใน Hub)
+   แล้วเรียก window.NX_IMPORT ของหน้านั้น: plan(files) = อ่านไฟล์ด้วยตัวอ่านเดิมของระบบ, commit() = บันทึกแบบเดียวกับปุ่ม "บันทึกลงระบบ"
+   Hub ไม่อ่านตัวเลขและไม่คำนวณเอง · เส้นทางรายงาน → ระบบ อยู่ที่ window.HUB_IMPORT ใน config.js */
+(function () {
+  'use strict';
+  var APP = window.HUB_APP; if (!APP) return;
+  var esc = APP.esc, ic = APP.ic;
+  var ROUTE = window.HUB_IMPORT || {};
+  var XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  var CODE_RE = /NIMEX0\d{4,6}/;
+  var ST = null;   /* { files:[{f, code}], sys:{id:{state, files, res, frame, w}} , phase } */
+
+  function $(id) { return document.getElementById(id); }
+  function sysById(id) { return (window.HUB_SYSTEMS || []).filter(function (s) { return s.id === id; })[0] || (APP.byId && APP.byId(id)); }
+  function nameOf(id) { var s = sysById(id); return s ? s.name : id; }
+  function loadLib(src) { return new Promise(function (res, rej) { if (window.XLSX) return res(); var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('lib')); }; document.head.appendChild(s); }); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* ---------- ระบุรายงานจากเนื้อไฟล์ (15 แถวแรกของทุกชีต) แล้วค่อยดูชื่อไฟล์ ---------- */
+  function sniff(f) {
+    var byName = (f.name.match(CODE_RE) || [])[0] || null;
+    if (/\.json$/i.test(f.name)) return Promise.resolve(byName);
+    return f.arrayBuffer().then(function (b) {
+      var wb = window.XLSX.read(b, { type: 'array', sheetRows: 15 }), code = null;
+      wb.SheetNames.some(function (n) {
+        var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+        rows.some(function (r) { return (r || []).some(function (c) { var m = c != null && String(c).match(CODE_RE); if (m) code = m[0]; return !!m; }); });
+        return !!code;
+      });
+      return code || byName;
+    }).catch(function () { return byName; });
+  }
+
+  /* ---------- หน้าระบบย่อยแบบผู้ดูแล ---------- */
+  function openAdmin(id) {
+    var s = sysById(id); if (!s || !s.repo) return Promise.resolve({ err: 'ไม่พบระบบนี้ใน Hub' });
+    var host = $('impFrames');
+    if (!host) { host = document.createElement('div'); host.id = 'impFrames'; host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:fixed;left:-4000px;top:0;width:1400px;height:900px;overflow:hidden;visibility:hidden'; document.body.appendChild(host); }
+    var f = document.createElement('iframe'); f.title = s.repo; f.style.cssText = 'width:1400px;height:900px;border:0'; f.src = '/' + s.repo + '/#admin';
+    host.appendChild(f);
+    return new Promise(function (res) {
+      var t0 = Date.now(), loaded = 0;
+      f.addEventListener('load', function () { loaded = Date.now(); });
+      (function poll() {
+        var w = f.contentWindow, X = null;
+        try { X = w && w.NX_IMPORT; if (X && X.ready()) return res({ w: w, f: f, X: X }); } catch (e) {}
+        /* หน้าโหลดเสร็จนานแล้วแต่ไม่มี NX_IMPORT = ระบบนี้ยังไม่รองรับการเติมจาก Hub */
+        if (loaded && !X && Date.now() - loaded > 20000) { f.remove(); return res({ err: 'ระบบนี้ยังไม่รองรับการเติมจาก Hub ให้เติมที่หน้าระบบเอง' }); }
+        if (Date.now() - t0 > 90000) { f.remove(); return res({ err: X ? 'เข้าโหมดผู้ดูแลของระบบนี้ไม่สำเร็จ (ตรวจว่าเข้าสู่ระบบที่ Hub แล้ว)' : 'โหลดหน้าระบบไม่สำเร็จ (เกิน 90 วินาที)' }); }
+        setTimeout(poll, 400);
+      })();
+    });
+  }
+  /* สร้าง File ใหม่ในหน้าระบบย่อย ตัวอ่าน Excel ของหน้านั้นจะได้ข้อมูลแบบเดียวกับเลือกไฟล์เอง */
+  function filesFor(w, list) {
+    return Promise.all(list.map(function (x) { return x.f.arrayBuffer().then(function (b) { return new w.File([b], x.f.name, { type: x.f.type, lastModified: x.f.lastModified }); }); }));
+  }
+  function cleanHtml(h) {
+    var d = document.createElement('div'); d.innerHTML = h || '';
+    [].forEach.call(d.querySelectorAll('button,input,script,style'), function (b) { b.remove(); });
+    return d.innerHTML;
+  }
+
+  /* ---------- ขั้นตอน ---------- */
+  function addFiles(list) {
+    list = [].slice.call(list || []);   /* คัดลอกก่อน: ล้างช่องเลือกไฟล์แล้ว FileList เดิมจะว่าง */
+    if (!list.length) return;
+    if (!ST || ST.phase !== 'pick') reset();
+    ST.busy = true; paint();
+    loadLib(XLSX_URL).then(function () {
+      return Promise.all(list.map(function (f) { return sniff(f).then(function (code) { return { f: f, code: code }; }); }));
+    }).then(function (xs) {
+      xs.forEach(function (x) { ST.files = ST.files.filter(function (y) { return y.f.name !== x.f.name; }); ST.files.push(x); });
+      ST.busy = false; paint();
+    }).catch(function () { ST.busy = false; ST.err = 'โหลดตัวอ่าน Excel ไม่สำเร็จ ลองเปิดหน้าใหม่'; paint(); });
+  }
+  function targets() {
+    var o = {};
+    ST.files.forEach(function (x) { (ROUTE[x.code] || []).forEach(function (id) { (o[id] = o[id] || []).push(x); }); });
+    return o;
+  }
+  function readAll() {
+    if (!APP.storedKey()) { ST.err = 'ต้องเข้าสู่ระบบผู้ดูแลที่ Hub ก่อน (ปุ่มเข้าสู่ระบบด้านบน)'; paint(); return; }
+    var T = targets(), ids = Object.keys(T); if (!ids.length) return;
+    ST.phase = 'read'; ST.err = ''; ST.sys = {};
+    ids.forEach(function (id) { ST.sys[id] = { state: 'wait', files: T[id], on: false }; });
+    paint();
+    ids.reduce(function (ch, id) {
+      return ch.then(function () {
+        var x = ST.sys[id]; x.state = 'open'; paint();
+        return openAdmin(id).then(function (o) {
+          if (o.err) { x.state = 'skip'; x.msg = o.err; paint(); return; }
+          x.frame = o.f; x.X = o.X; x.state = 'reading'; paint();
+          var accepted = x.files.filter(function (y) { return !o.X.accepts || o.X.accepts.indexOf(y.code) >= 0; });
+          if (!accepted.length) { x.state = 'skip'; x.msg = 'ระบบนี้ไม่รับรายงาน ' + x.files.map(function (y) { return y.code; }).join(', '); paint(); return; }
+          return filesFor(o.w, accepted).then(function (fs) { return o.X.plan(fs); }).then(function (r) {
+            x.html = cleanHtml(r && r.html); x.state = r && r.ok ? 'ready' : 'nothing'; x.on = x.state === 'ready'; paint();
+          }, function (e) { x.state = 'skip'; x.msg = 'อ่านไฟล์ไม่สำเร็จ: ' + (e && e.message || e); paint(); });
+        });
+      });
+    }, Promise.resolve()).then(function () { ST.phase = 'review'; paint(); });
+  }
+  function commitAll() {
+    var ids = Object.keys(ST.sys).filter(function (id) { return ST.sys[id].on && ST.sys[id].state === 'ready'; });
+    if (!ids.length) return;
+    Object.keys(ST.sys).forEach(function (id) { var x = ST.sys[id]; if (x.state === 'ready' && !x.on) { x.state = 'off'; x.msg = 'ไม่ได้เลือกบันทึก'; } });
+    ST.phase = 'save'; paint();
+    ids.reduce(function (ch, id) {
+      return ch.then(function () {
+        var x = ST.sys[id]; x.state = 'saving'; paint();
+        return Promise.resolve().then(function () { return x.X.commit(); }).then(function (r) {
+          x.state = r && r.ok ? 'done' : 'fail'; x.msg = r && r.ok ? 'บันทึกแล้ว' : (r && r.msg) || 'บันทึกไม่สำเร็จ'; paint();
+        }, function (e) { x.state = 'fail'; x.msg = 'บันทึกไม่สำเร็จ: ' + (e && e.message || e); paint(); });
+      });
+    }, Promise.resolve()).then(function () {
+      ST.phase = 'done';
+      /* ทิ้งหน้าที่ศูนย์รายงาน/สุขภาพข้อมูลโหลดไว้ แล้วตรวจสุขภาพข้อมูลใหม่ด้วยข้อมูลล่าสุด */
+      ids.forEach(function (id) { if (window.HUB_FRAMES && window.HUB_FRAMES.drop) window.HUB_FRAMES.drop(id); });
+      dropFrames(); paint();
+      if (window.HUB_HEALTH) setTimeout(function () { window.HUB_HEALTH.run(); }, 1500);
+    });
+  }
+  function dropFrames() { if (!ST || !ST.sys) return; Object.keys(ST.sys).forEach(function (id) { var x = ST.sys[id]; try { if (x.frame) x.frame.remove(); } catch (e) {} x.frame = null; x.X = null; }); }
+  function reset() { dropFrames(); ST = { files: [], sys: {}, phase: 'pick', err: '', busy: false }; }
+
+  /* ---------- หน้าจอ ---------- */
+  var SYS_TXT = { wait: 'รอคิว', open: 'กำลังเปิดระบบ…', reading: 'กำลังอ่านไฟล์…', ready: 'พร้อมบันทึก', nothing: 'ไม่มีอะไรต้องบันทึก', skip: 'ข้าม', saving: 'กำลังบันทึก…', done: 'บันทึกแล้ว', fail: 'บันทึกไม่สำเร็จ', off: 'ไม่ได้บันทึก' };
+  var SYS_CLS = { ready: 'ok', done: 'ok', nothing: 'na', skip: 'warn', fail: 'stale', off: 'na', wait: 'load', open: 'load', reading: 'load', saving: 'load' };
+  function build() {
+    if ($('imp')) return;
+    var d = document.createElement('div'); d.id = 'imp'; d.className = 'hh'; d.hidden = true;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'impT');
+    d.innerHTML = '<div class="hh-in"><header class="hh-h"><div><h2 id="impT">เติมไฟล์รายงาน</h2><p>วางไฟล์ครั้งเดียว Hub ส่งให้ทุกระบบที่ใช้รายงานนั้น · แต่ละระบบอ่านและบันทึกด้วยวิธีเดิมของตัวเอง</p></div>' +
+      '<button type="button" class="hh-x" aria-label="ปิด">✕</button></header><div id="impBody"></div></div>';
+    document.body.appendChild(d);
+    d.querySelector('.hh-x').onclick = close;
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !d.hidden && !busyNow()) close(); });
+    d.addEventListener('change', function (e) { if (e.target.id === 'impFile') { addFiles(e.target.files); e.target.value = ''; } if (e.target.dataset.on) { ST.sys[e.target.dataset.on].on = e.target.checked; paint(); } });
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-imp]'); if (!b) return; var a = b.dataset.imp;
+      if (a === 'read') readAll(); if (a === 'save') commitAll(); if (a === 'again') { reset(); paint(); }
+      if (a === 'rm') { ST.files = ST.files.filter(function (x) { return x.f.name !== b.dataset.f; }); paint(); }
+    });
+    d.addEventListener('dragover', function (e) { if (ST && ST.phase === 'pick') { e.preventDefault(); var z = $('impDrop'); if (z) z.classList.add('on'); } });
+    d.addEventListener('dragleave', function (e) { var z = $('impDrop'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('on'); });
+    d.addEventListener('drop', function (e) { if (!ST || ST.phase !== 'pick') return; e.preventDefault(); var z = $('impDrop'); if (z) z.classList.remove('on'); addFiles(e.dataTransfer.files); });
+  }
+  function busyNow() { return ST && (ST.phase === 'read' || ST.phase === 'save'); }
+  function open() { build(); if (!ST || ST.phase === 'done') reset(); $('imp').hidden = false; document.body.style.overflow = 'hidden'; paint(); }
+  function close() { if (busyNow()) { APP.toast('กำลังทำงานอยู่ รอให้เสร็จก่อน'); return; } $('imp').hidden = true; document.body.style.overflow = ''; if (ST && ST.phase !== 'pick') reset(); }
+
+  function paint() {
+    var el = $('impBody'); if (!el || $('imp').hidden) return;
+    var h = '';
+    if (ST.err) h += '<p class="imp-err">' + esc(ST.err) + '</p>';
+    if (ST.phase === 'pick') {
+      h += '<label class="imp-drop" id="impDrop"><input type="file" id="impFile" multiple accept=".xlsx,.xls"><b>ลากไฟล์มาวาง หรือกดเพื่อเลือก</b><span>เลือกได้หลายไฟล์พร้อมกัน · ' + Object.keys(ROUTE).join(' · ') + '</span></label>';
+      if (ST.busy) h += '<p class="imp-note">กำลังดูว่าเป็นรายงานอะไร…</p>';
+      if (ST.files.length) {
+        h += '<table class="hh-t"><thead><tr><th>ไฟล์</th><th>รายงาน</th><th>ส่งไปที่</th><th><span class="sr">เอาออก</span></th></tr></thead><tbody>' + ST.files.map(function (x) {
+          var r = ROUTE[x.code] || [];
+          return '<tr class="' + (r.length ? '' : 'st-stale') + '"><td data-l="ไฟล์"><b>' + esc(x.f.name) + '</b><small>' + (x.f.size / 1048576).toFixed(1) + ' MB</small></td><td data-l="รายงาน">' + esc(x.code || 'ไม่รู้จัก') + '</td>' +
+            '<td data-l="ส่งไปที่">' + (r.length ? r.map(function (id) { return esc(nameOf(id)); }).join(', ') : '<span class="hb st-stale">ไม่มีระบบที่ใช้</span>') + '</td>' +
+            '<td><button type="button" class="hh-go" data-imp="rm" data-f="' + esc(x.f.name) + '" aria-label="เอาไฟล์ ' + esc(x.f.name) + ' ออก">✕</button></td></tr>';
+        }).join('') + '</tbody></table>';
+        var n = Object.keys(targets()).length;
+        h += '<div class="imp-acts"><button type="button" class="btn pri" data-imp="read"' + (n && !ST.busy ? '' : ' disabled') + '>อ่านไฟล์ใน ' + n + ' ระบบ (ยังไม่บันทึก)</button></div>';
+      }
+    } else {
+      var ids = Object.keys(ST.sys), nOn = ids.filter(function (id) { return ST.sys[id].on && ST.sys[id].state === 'ready'; }).length;
+      h += '<p class="imp-note">' + (ST.phase === 'read' ? 'กำลังเปิดแต่ละระบบแบบผู้ดูแลแล้วให้ระบบอ่านไฟล์เอง ทีละระบบ… (ยังไม่บันทึกอะไร)' : ST.phase === 'review' ? 'ตรวจตัวอย่างของแต่ละระบบ แล้วเลือกระบบที่จะบันทึก' : ST.phase === 'save' ? 'กำลังบันทึกทีละระบบ อย่าปิดหน้านี้…' : 'เสร็จแล้ว · สุขภาพข้อมูลจะตรวจใหม่ให้อัตโนมัติ') + '</p>';
+      h += ids.map(function (id) {
+        var x = ST.sys[id], cls = SYS_CLS[x.state] || 'na';
+        return '<section class="imp-sys st-' + x.state + '"><div class="imp-sh"><div><b>' + esc(nameOf(id)) + '</b><small>' + esc(x.files.map(function (y) { return y.code; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(' + ')) + '</small></div>' +
+          (ST.phase === 'review' && x.state === 'ready' ? '<label class="imp-on"><input type="checkbox" data-on="' + esc(id) + '"' + (x.on ? ' checked' : '') + '> บันทึก</label>' : '') +
+          '<span class="hb st-' + cls + '">' + esc(SYS_TXT[x.state] || x.state) + '</span></div>' +
+          (x.msg ? '<p class="imp-msg">' + esc(x.msg) + '</p>' : '') +
+          (x.html && x.state !== 'done' ? '<details class="imp-plan"' + (x.state === 'ready' || x.state === 'nothing' ? ' open' : '') + '><summary>ตัวอย่างจากระบบ</summary><div>' + x.html + '</div></details>' : '') + '</section>';
+      }).join('');
+      if (ST.phase === 'review') h += '<div class="imp-acts"><button type="button" class="btn sec" data-imp="again">เริ่มใหม่</button><button type="button" class="btn pri" data-imp="save"' + (nOn ? '' : ' disabled') + '>บันทึกลง ' + nOn + ' ระบบ</button></div>';
+      if (ST.phase === 'done') h += '<div class="imp-acts"><button type="button" class="btn pri" data-imp="again">เติมไฟล์ชุดใหม่</button></div>';
+    }
+    el.innerHTML = h;
+  }
+
+  window.HUB_IMPORT_UI = { open: open, _state: function () { return ST; } };
+})();
