@@ -63,7 +63,7 @@
     var ad = AD[sys]; if (!ad) return null;
     var host = $('repFrames'); if (!host) { host = document.createElement('div'); host.id = 'repFrames'; host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:fixed;left:-4000px;top:0;width:1400px;height:900px;overflow:hidden;visibility:hidden'; document.body.appendChild(host); }
     var f = document.createElement('iframe'); f.title = ad.repo; f.style.cssText = 'width:1400px;height:900px;border:0'; f.src = '/' + ad.repo + '/';
-    host.appendChild(f); FE[sys] = f; ST[sys] = { state: 'loading' };
+    host.appendChild(f); FE[sys] = f; FT[sys] = Date.now(); ST[sys] = { state: 'loading' };
     FR[sys] = new Promise(function (res) {
       var t0 = Date.now();
       (function poll() {
@@ -77,6 +77,9 @@
     renderStatus();
     return FR[sys];
   }
+  /* v21: ข้อมูลระบบที่โหลดไว้นานกว่า 3 นาที → โหลดใหม่ก่อนสร้างรายงาน (กันใช้ข้อมูลเก่าเมื่อเปิด Hub ค้างไว้แล้วมีการเติมไฟล์) */
+  var FT = {}, FRESH_MS = 180000;
+  function refreshOld(syss) { syss.forEach(function (s) { if (FE[s] && ST[s] && ST[s].state !== 'loading' && Date.now() - (FT[s] || 0) > FRESH_MS) dropFrame(s); }); }
   function ensure(syss) { return Promise.all(syss.map(function (s) { return frameFor(s); })); }
 
   /* ---------- compute ---------- */
@@ -631,6 +634,8 @@
     if (!UI.out.sum && !UI.out.dim && !UI.out.kpi && !UI.ap) return msg('เลือกรูปแบบอย่างน้อย 1 แบบ', true);
     var p = curPeriod(); pMode = p.mode; $('repGo').disabled = true; msg('กำลังรอข้อมูลจากระบบ…');
     var syss = {}; list.forEach(function (k) { syss[k.sys] = 1; });
+    if (UI.ap) actions().forEach(function (a) { var k = kpis().filter(function (x) { return x.id === a.kpi; })[0]; if (k && AD[k.sys]) syss[k.sys] = 1; });
+    refreshOld(Object.keys(syss));
     ensure(Object.keys(syss)).then(function () {
       msg('กำลังคำนวณ ' + list.length + ' ตัวชี้วัด…');
       return compute(list, p, { trend: !!(UI.out.dim || UI.out.kpi || UI.ap) });
@@ -1479,7 +1484,7 @@
   }
 
   /* drop: ทิ้งหน้าที่โหลดไว้หลังเติมไฟล์ใหม่ (import.js) ครั้งต่อไปจะโหลดข้อมูลล่าสุด */
-  function dropFrame(sys) { try { if (FE[sys]) FE[sys].remove(); } catch (e) {} delete FE[sys]; delete FR[sys]; delete ST[sys]; Object.keys(CACHE).forEach(function (k) { if (k.indexOf(sys + '|') === 0) delete CACHE[k]; }); renderStatus(); }
+  function dropFrame(sys) { try { if (FE[sys]) FE[sys].remove(); } catch (e) {} delete FE[sys]; delete FT[sys]; delete FR[sys]; delete ST[sys]; Object.keys(CACHE).forEach(function (k) { if (k.indexOf(sys + '|') === 0) delete CACHE[k]; }); renderStatus(); }
   window.HUB_FRAMES = { load: frameFor, drop: dropFrame };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) และ import.js (ศูนย์เติมไฟล์) */
   window.HUB_REPORT = { open: open, onShared: function () { EDIT = null; }, _calc: calc, _period: period,
     /* ใช้ทดสอบเท่านั้น */
