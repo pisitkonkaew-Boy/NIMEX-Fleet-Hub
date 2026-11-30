@@ -376,3 +376,6 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 /* v19 ความคืบหน้ารายสัปดาห์ */
 .pg-t .pg-k td{background:var(--hover)}.pg-t .good{color:var(--good)}.pg-t .bad{color:var(--bad)}.pg-t small{color:var(--muted)}.pg-t td{vertical-align:middle}
 #pgUndo{margin-left:auto}
+.pg-nx input{width:100%;min-width:240px;font:inherit;font-size:12.5px;border:1px solid var(--line2);border-radius:8px;padding:4px 6px;background:var(--panel);color:var(--ink)}.pg-nx input.good{color:var(--good)}.pg-nx input.bad{color:var(--bad)}
+.ap-row.off input[data-a="title"]{text-decoration:line-through;opacity:.6}
+.pg-t{min-width:860px}

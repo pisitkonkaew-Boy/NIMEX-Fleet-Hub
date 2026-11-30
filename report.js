@@ -983,6 +983,7 @@
         if (a.status === 'todo' && a.pct > 0) a.status = 'doing'; n++;
       });
     });
+    collectNx(list);
     return saveActions(list, 'อัปเดตความคืบหน้า ' + n + ' งานแล้ว');
   }
   function undoProg() {
@@ -991,7 +992,19 @@
     return saveActions(list, 'ยกเลิกความคืบหน้าสัปดาห์นี้ ' + n + ' งานแล้ว');
   }
   function resChip(w) { return w.r == null ? { t: 'ไม่มีข้อมูล', c: MUT } : w.r > 0 ? { t: 'ดีขึ้น ▲', c: GREEN } : w.r < 0 ? { t: 'แย่ลง ▼', c: RED } : { t: 'ทรงตัว', c: MUT }; }
+  /* สิ่งที่ต้องทำต่อ: ผู้ดูแลพิมพ์เองได้ (เก็บใน nx/nxw ของงานค้างใน KPI นั้น · ใช้เฉพาะสัปดาห์ที่พิมพ์) · ว่าง = ใช้ข้อความที่ระบบสรุปให้ */
   function nextStep(g) {
+    var auto = autoStep(g), wk = LAST && LAST.p.a, own = g.acts.filter(function (it) { return it.a.nx && it.a.nxw === wk; })[0];
+    return own ? { t: own.a.nx, c: auto.c, own: 1, auto: auto.t } : auto;
+  }
+  function collectNx(list) {
+    var wk = LAST.p.a, plan = progPlan();
+    [].forEach.call(document.querySelectorAll('#repAp [data-nx]'), function (inp) {
+      var kid = inp.dataset.nx, g = plan.filter(function (x) { return x.kpi === kid; })[0], v = inp.value.trim().slice(0, 120), auto = g ? autoStep(g).t : '';
+      list.forEach(function (a) { if (a.kpi !== kid || a.status === 'done') return; if (v && v !== auto) { a.nx = v; a.nxw = wk; } else { delete a.nx; delete a.nxw; } });
+    });
+  }
+  function autoStep(g) {
     var o = g.o, w = g.w, sc = (g.acts[0] && g.acts[0].a.scope) || '', open = g.acts.filter(function (it) { return it.st !== 'done'; }).length;
     if (!open) return { t: 'งานเสร็จครบแล้ว → ดูผลต่ออีก 1–2 สัปดาห์', c: GREEN };
     if (!o || o.v == null) return { t: 'ไม่มีข้อมูล KPI สัปดาห์นี้ → ตรวจการอัปโหลดข้อมูล', c: MUT };
@@ -1074,10 +1087,10 @@
     return '<h3>ความคืบหน้ารายสัปดาห์ <small>' + esc(label(p).replace(/\s+\(.*/, '')) + ' เทียบ ' + esc(label(prevOf(p)).replace(/\s+\(.*/, '')) + ' · ดีขึ้น +5% / +10% (ดีขึ้น ≥ 1 pt) สูงสุด 90% · ทรงตัว/แย่ลง = คง % + ต้องติดตาม · งานที่เลยวันครบเลื่อนไป ' + esc(dTh(nextDue(p), 1)) + ' · แก้ % เองได้ในตารางงานด้านล่าง</small></h3>' +
       '<div class="rep-tw"><table class="rep-t pg-t"><thead><tr><th>KPI / งาน</th><th>สัปดาห์ก่อน → นี้</th><th>ผล</th><th>%</th><th>วันครบ</th><th>สิ่งที่ต้องทำต่อ</th></tr></thead><tbody>' + plan.map(function (g) {
         var o = g.o, rc = resChip(g.w), ns = nextStep(g), cls = function (c) { return c === GREEN ? 'good' : c === RED ? 'bad' : ''; };
-        return '<tr class="pg-k"><td><b>' + esc(g.kname) + '</b></td><td class="nw">' + (o && o.v != null ? (o.pv != null ? esc(fmt(o.k, o.pv)) + ' → ' : '') + '<b>' + esc(fmt(o.k, o.v)) + '</b>' + (o.d != null ? ' <small class="' + cls(rc.c) + '">' + esc(fmtD(o.k, o.d)) + '</small>' : '') : '–') + '</td><td class="nw"><b class="' + cls(rc.c) + '">' + rc.t + '</b>' + (g.w.r != null && g.w.r <= 0 ? ' <small class="' + (g.w.fl === 2 ? 'bad' : '') + '">' + (g.w.fl === 2 ? 'ควรปรับแนวทาง' : 'ต้องติดตาม') + '</small>' : '') + '</td><td class="nw">' + (g.w.add ? '+' + g.w.add + '% / งาน' : g.w.r != null ? 'คงเดิม' : '') + '</td><td></td><td class="' + cls(ns.c) + '">' + esc(ns.t) + '</td></tr>' +
+        return '<tr class="pg-k"><td><b>' + esc(g.kname) + '</b></td><td class="nw">' + (o && o.v != null ? (o.pv != null ? esc(fmt(o.k, o.pv)) + ' → ' : '') + '<b>' + esc(fmt(o.k, o.v)) + '</b>' + (o.d != null ? ' <small class="' + cls(rc.c) + '">' + esc(fmtD(o.k, o.d)) + '</small>' : '') : '–') + '</td><td class="nw"><b class="' + cls(rc.c) + '">' + rc.t + '</b>' + (g.w.r != null && g.w.r <= 0 ? ' <small class="' + (g.w.fl === 2 ? 'bad' : '') + '">' + (g.w.fl === 2 ? 'ควรปรับแนวทาง' : 'ต้องติดตาม') + '</small>' : '') + '</td><td class="nw">' + (g.w.add ? '+' + g.w.add + '% / งาน' : g.w.r != null ? 'คงเดิม' : '') + '</td><td></td><td class="pg-nx"><input data-nx="' + esc(g.kpi) + '" value="' + esc(ns.t) + '" maxlength="120" placeholder="' + esc(autoStep(g).t) + '" title="พิมพ์เองได้ · ลบให้ว่าง = ใช้ข้อความที่ระบบสรุป" class="' + cls(ns.c) + '">' + (ns.own ? ' <small>✎</small>' : '') + '</td></tr>' +
           g.acts.map(function (it) { return '<tr><td style="padding-left:18px">' + esc(it.a.title) + ' <small>· ' + esc(it.a.owner) + '</small></td><td></td><td><small>' + ({ pend: 'รอบันทึก', applied: 'คิดแล้ว', done: 'เสร็จ', 'new': 'งานใหม่ (เริ่มสัปดาห์หน้า)', nodata: 'ไม่มีข้อมูล' })[it.st] + '</small></td><td class="nw' + (it.to > it.from ? ' good' : '') + '">' + esc(pctTxt(it)) + '</td><td class="nw">' + esc(dTh(it.due)) + (it.d0 ? ' <small>(เดิม ' + esc(dTh(it.d0)) + ')</small>' : '') + '</td><td></td></tr>'; }).join('');
       }).join('') + '</tbody></table></div>' +
-      '<div class="rep-row">' + (pend ? '<button type="button" class="btn pri" id="pgApply">อัปเดตความคืบหน้าสัปดาห์นี้ (' + pend + ' งาน)</button><span class="rep-note">บันทึกลง Sheet · กดซ้ำไม่บวกซ้ำ (คิดสัปดาห์ละครั้ง)</span>' : '<span class="rep-note">คิดความคืบหน้าสัปดาห์นี้ครบแล้ว</span>') + (done ? '<button type="button" class="btn sec" id="pgUndo">ยกเลิกการคิดสัปดาห์นี้</button>' : '') + '</div>';
+      '<div class="rep-row">' + (pend ? '<button type="button" class="btn pri" id="pgApply">อัปเดตความคืบหน้าสัปดาห์นี้ (' + pend + ' งาน)</button><span class="rep-note">บันทึกลง Sheet · กดซ้ำไม่บวกซ้ำ (คิดสัปดาห์ละครั้ง)</span>' : '<button type="button" class="btn sec" id="pgNxSave">บันทึกสิ่งที่ต้องทำต่อ</button><span class="rep-note">คิดความคืบหน้าสัปดาห์นี้ครบแล้ว</span>') + (done ? '<button type="button" class="btn sec" id="pgUndo">ยกเลิกการคิดสัปดาห์นี้</button>' : '') + '</div>';
   }
   function nProgress(P, A, p, page) {
     var sl = NP(P, A, p, 'ความคืบหน้ารายสัปดาห์'), plan = progPlan(), c = pgCount(plan), pend = pgPending(plan);
@@ -1128,10 +1141,13 @@
         ' <label class="ap-show"><input type="checkbox" data-showk="' + esc(k.id) + '"' + (hid ? '' : ' checked') + '> แสดงในรายงานรอบนี้</label></legend>' +
         (hid ? '<p class="rep-note">ซ่อนจากรายงาน ' + esc(label(LAST.p).replace(/\s+\(.*/, '')) + ' (สไลด์ ไทม์ไลน์ LINE และรูปแนวตั้ง) · รอบถัดไปจะแสดงกลับเอง · งานไม่ถูกลบ</p></fieldset>' : '') +
         '<p class="ap-an">' + (an.regs.length ? '<b>ภาคแย่สุด:</b> ' + esc(an.regs.map(function (r) { return r[0] + ' ' + fmt(k, r[1]); }).join(' · ')) + '<br>' : '') + (an.dcs.length ? '<b>DC แย่สุด 5:</b> ' + esc(an.dcs.map(function (d) { return d[0] + ' ' + fmt(k, d[1]); }).join(' · ')) + '<br>' : '') + an.lines.map(function (l) { return '🔎 ' + esc(l); }).join('<br>') + '</p>' +
-        (hid ? '' : (have.length ? '<p class="rep-note">มีงานค้างของ KPI นี้ ' + have.length + ' งาน (แก้สถานะได้ในตารางงานด้านล่าง)</p>' : '') +
-        playbook(k.id).concat([{ t: '', o: os[0] }]).map(function (pbk, i) {
-          var t = pbk.t.replace('{พื้นที่}', an.scope), exists = have.some(function (a) { return a.title === t; }), d = hzDates('w');
-          return '<div class="ap-row" data-i="' + i + '"><input type="checkbox" data-a="on"' + (exists ? ' disabled title="มีงานนี้อยู่แล้ว"' : '') + '><input data-a="title" value="' + esc(t) + '" placeholder="พิมพ์แนวทางอื่น…" maxlength="160">' + oSel(pbk.o) + hSel('w') + '<input type="date" data-a="start" value="' + d[0] + '"><input type="date" data-a="due" value="' + d[1] + '"></div>';
+        (hid ? '' : (have.length ? '<p class="rep-note">ติ๊กไว้ = อยู่ในแผนแล้ว ' + have.length + ' งาน · แก้ข้อความ/ผู้รับผิดชอบ/วันที่ได้เลย จะไปแก้ใน "งานแก้ไขทั้งหมด" ด้วย · เอาติ๊กออก = ลบงาน</p>' : '') +
+        have.map(function (a) {
+          return '<div class="ap-row ap-have" data-id="' + esc(a.id) + '"><input type="checkbox" data-a="on" checked title="อยู่ในแผนแล้ว · เอาติ๊กออก = ลบงานนี้"><input data-a="title" value="' + esc(a.title) + '" maxlength="160">' + oSel(a.owner) + hSel(a.hz) + '<input type="date" data-a="start" value="' + a.start + '"><input type="date" data-a="due" value="' + a.due + '"></div>';
+        }).join('') +
+        playbook(k.id).map(function (pbk) { return { t: pbk.t.replace('{พื้นที่}', an.scope), o: pbk.o }; }).filter(function (pbk) { return !have.some(function (a) { return a.title === pbk.t; }); }).concat([{ t: '', o: os[0] }]).map(function (pbk, i) {
+          var d = hzDates('w');
+          return '<div class="ap-row" data-i="' + i + '"><input type="checkbox" data-a="on"><input data-a="title" value="' + esc(pbk.t) + '" placeholder="พิมพ์แนวทางอื่น…" maxlength="160">' + oSel(pbk.o) + hSel('w') + '<input type="date" data-a="start" value="' + d[0] + '"><input type="date" data-a="due" value="' + d[1] + '"></div>';
         }).join('') + '</fieldset>');
     });
     var acts = actions().slice().sort(function (a, b) { return (a.status === 'done') - (b.status === 'done') || (a.due < b.due ? -1 : 1); }), grps = groupActs(actions());
@@ -1147,12 +1163,15 @@
     el.innerHTML = html; el.hidden = false;
     [].forEach.call(el.querySelectorAll('select[data-a="owner"]'), function (sel) { sel.onchange = function () { if (sel.value !== '__new') return; var v = (prompt('ชื่อผู้รับผิดชอบ') || '').trim().slice(0, 40); if (!v) { sel.selectedIndex = 0; return; } var op = document.createElement('option'); op.textContent = v; op.selected = true; sel.insertBefore(op, sel.lastChild); }; });
     [].forEach.call(el.querySelectorAll('select[data-a="hz"]'), function (sel) { sel.onchange = function () { if (sel.value === 'c') return; var r = sel.closest('.ap-row'), d = hzDates(sel.value); r.querySelector('[data-a="start"]').value = d[0]; r.querySelector('[data-a="due"]').value = d[1]; }; });
-    [].forEach.call(el.querySelectorAll('.ap-row input[data-a="title"]'), function (inp) { inp.oninput = function () { var c = inp.parentNode.querySelector('[data-a="on"]'); if (inp.value.trim() && !c.disabled) c.checked = true; }; });
+    [].forEach.call(el.querySelectorAll('.ap-row input[data-a="title"]'), function (inp) { inp.oninput = function () { var r = inp.parentNode, c = r.querySelector('[data-a="on"]'); if (r.dataset.id) { var t = el.querySelector('tr[data-id="' + r.dataset.id + '"] [data-e="title"]'); if (t) t.value = inp.value; } else if (inp.value.trim()) c.checked = true; }; });
+    [].forEach.call(el.querySelectorAll('tr[data-id] [data-e="title"]'), function (inp) { inp.addEventListener('input', function () { var r = el.querySelector('.ap-row[data-id="' + inp.closest('tr').dataset.id + '"] [data-a="title"]'); if (r) r.value = inp.value; }); });
+    [].forEach.call(el.querySelectorAll('.ap-have [data-a="on"]'), function (c) { c.onchange = function () { c.parentNode.classList.toggle('off', !c.checked); }; });
     [].forEach.call(el.querySelectorAll('[data-showk]'), function (c) { c.onchange = function () { setHide(UI.apHide, c.dataset.showk, !c.checked); rebuildAp(); }; });
     [].forEach.call(el.querySelectorAll('[data-showa]'), function (c) { c.onchange = function () { setHide(UI.apHideAct, c.dataset.showa, !c.checked); rebuildAp(); }; });
     [].forEach.call(el.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { if (!confirm('ลบงานนี้?')) return; saveActions(actions().filter(function (a) { return a.id !== b.dataset.del; }), 'ลบงานแล้ว').then(rebuildAp); }; });
     [].forEach.call(el.querySelectorAll('[data-clrk]'), function (b) { b.onclick = function () { var id = b.dataset.clrk, n = actsFor(id).length, nm = (actsFor(id)[0] || {}).kname || id; if (!confirm('ลบงานทั้งหมดของ "' + nm + '" (' + n + ' งาน)?\nลบถาวร กู้คืนไม่ได้')) return; saveActions(actions().filter(function (a) { return a.kpi !== id; }), 'ล้างงานของ ' + nm + ' แล้ว').then(function (ok) { if (ok !== false) rebuildAp(); }); }; });
     if ($('pgApply')) $('pgApply').onclick = function () { var b = this; b.disabled = true; applyProg().then(function (ok) { if (ok !== false) rebuildAp(); else b.disabled = false; }); };
+    if ($('pgNxSave')) $('pgNxSave').onclick = function () { var list = clone(actions()); collectNx(list); saveActions(list, 'บันทึกสิ่งที่ต้องทำต่อแล้ว').then(function (ok) { if (ok !== false) rebuildAp(); }); };
     if ($('pgUndo')) $('pgUndo').onclick = function () { if (!confirm('ยกเลิกความคืบหน้าที่คิดไว้ของสัปดาห์นี้?\n% และวันครบจะกลับเป็นค่าก่อนคิด')) return; undoProg().then(function (ok) { if (ok !== false) rebuildAp(); }); };
     $('apClrAll').onclick = function () {
       var n = actions().length, v = prompt('ล้าง Action Plan ทั้งหมด\n• ลบงานทั้งหมด ' + n + ' งาน\n• ผู้รับผิดชอบและคลังแนวทางกลับเป็นค่าเริ่มต้น\nลบถาวร กู้คืนไม่ได้ · พิมพ์คำว่า ล้าง เพื่อยืนยัน');
@@ -1160,17 +1179,27 @@
       resetAll().then(function (ok) { if (ok !== false) { rebuildAp(); renderApSet(); } });
     };
     $('apSave').onclick = function () {
-      var list = clone(actions()), now = today(), added = 0;
+      var list = clone(actions()), now = today(), added = 0, orig = {}, del = [];
+      actions().forEach(function (a) { orig[a.id] = a; });
+      if (pgOn()) collectNx(list);
       [].forEach.call(el.querySelectorAll('tr[data-id]'), function (tr) { var a = list.filter(function (x) { return x.id === tr.dataset.id; })[0]; if (!a) return; [].forEach.call(tr.querySelectorAll('[data-e]'), function (i) { var f = i.dataset.e, v = i.value; if (f === 'pct') { v = Math.max(0, Math.min(100, Math.round(+v || 0))); if (v !== (a.pct || 0)) a.pm = 1; } if ((f === 'start' || f === 'due') && !v) return; if (f === 'title' && !v.trim()) return; a[f] = v; }); if (a.pct === 100) a.status = 'done'; if (a.status === 'done') a.pct = 100; if (a.due < a.start) a.due = a.start; });
       [].forEach.call(el.querySelectorAll('.ap-p'), function (fs) {
         var o = probs[+fs.dataset.p];
         [].forEach.call(fs.querySelectorAll('.ap-row'), function (r) {
-          var on = r.querySelector('[data-a="on"]'), title = r.querySelector('[data-a="title"]').value.trim(); if (!on.checked || !title) return;
+          var on = r.querySelector('[data-a="on"]'), title = r.querySelector('[data-a="title"]').value.trim();
+          if (r.dataset.id) {   /* งานที่มีอยู่แล้ว: แก้เฉพาะช่องที่เปลี่ยนในแถวนี้ · เอาติ๊กออก = ลบ */
+            var a = list.filter(function (x) { return x.id === r.dataset.id; })[0], a0 = orig[r.dataset.id]; if (!a || !a0) return;
+            if (!on.checked) { del.push(a); return; }
+            ['title', 'owner', 'hz', 'start', 'due'].forEach(function (f) { var v = r.querySelector('[data-a="' + f + '"]').value.trim(); if (v && v !== '__new' && v !== a0[f]) a[f] = v.slice(0, f === 'title' ? 160 : 40); });
+            if (a.due < a.start) a.due = a.start; return;
+          }
+          if (!on.checked || !title) return;
           var st = r.querySelector('[data-a="start"]').value || now, du = r.querySelector('[data-a="due"]').value || st;
           list.push({ id: 'a' + Date.now().toString(36) + (added++), kpi: o.k.id, kname: o.k.name.slice(0, 80), prob: (o.an.regs.length ? 'ภาค ' + o.an.regs.map(function (x) { return x[0]; }).join(', ') : o.an.dcs.slice(0, 3).map(function (x) { return x[0]; }).join(', ')).slice(0, 200),
             title: title.slice(0, 160), owner: r.querySelector('[data-a="owner"]').value.slice(0, 40), scope: o.an.scope.slice(0, 120), hz: r.querySelector('[data-a="hz"]').value, start: st, due: du < st ? st : du, status: 'todo', pct: 0, created: now, base: o.v, unit: o.k.unit });
         });
       });
+      if (del.length) { if (confirm('เอาติ๊กออก ' + del.length + ' งาน → ลบออกจาก Action Plan?\n' + del.map(function (a) { return '• ' + a.title; }).join('\n') + '\n\nกด "ยกเลิก" = เก็บงานไว้ แต่บันทึกส่วนอื่น')) list = list.filter(function (a) { return del.indexOf(a) < 0; }); }
       if (list.length > 150) { var keep = list.filter(function (a) { return a.status !== 'done'; }), done = list.filter(function (a) { return a.status === 'done'; }).sort(function (a, b) { return a.due < b.due ? 1 : -1; }); list = keep.concat(done).slice(0, 150); }
       saveActions(list, added ? 'เพิ่มงานแก้ไข ' + added + ' งานแล้ว' : 'บันทึก Action Plan แล้ว').then(function (ok) { if (ok !== false) rebuildAp(); });
     };
