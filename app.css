@@ -372,3 +372,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 @media (min-width:641px){.hh-t td[data-l="ช่วงวันที่"]{white-space:nowrap}}
 .imp-pair{border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}.imp-pair ul{margin:4px 0 0;padding-left:18px}.imp-pair li.bad{color:var(--bad)}
 .imp-link{border:0;background:none;color:var(--s1);text-decoration:underline;padding:0;font:inherit;cursor:pointer}
+
+/* v19 ความคืบหน้ารายสัปดาห์ */
+.pg-t .pg-k td{background:var(--hover)}.pg-t .good{color:var(--good)}.pg-t .bad{color:var(--bad)}.pg-t small{color:var(--muted)}.pg-t td{vertical-align:middle}
+#pgUndo{margin-left:auto}

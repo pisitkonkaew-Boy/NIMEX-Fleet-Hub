@@ -635,8 +635,8 @@
       msg('กำลังคำนวณ ' + list.length + ' ตัวชี้วัด…');
       return compute(list, p, { trend: !!(UI.out.dim || UI.out.kpi || UI.ap) });
     }).then(function (res) { return streaks(res, p); }).then(function (res) {
-      return assets().then(function (A) {
-        LAST = { mode: p.mode, p: p, res: res, list: list, probs: [] };
+      return Promise.all([assets(), extraRes(list, p)]).then(function (r2) {
+        var A = r2[0]; LAST = { mode: p.mode, p: p, res: res, xres: r2[1], list: list, probs: [] };
         renderSlides(A);
         var miss = res.filter(function (o) { return o.v == null; });
         msg('สร้างแล้ว ' + SLIDES.length + ' ภาพ' + (miss.length ? ' · ไม่มีข้อมูลในช่วงนี้ ' + miss.length + ' ตัว: ' + miss.map(function (o) { return o.k.name; }).slice(0, 3).join(', ') + (miss.length > 3 ? '…' : '') : ''));
@@ -919,18 +919,198 @@
     var all = problems(res, p), probs = all.filter(function (o) { return !hiddenK(o.k.id); }), out = [], tag = fileTag(p);
     if (UI.apFmt === 'each') probs.forEach(function (o, i) { out.push({ name: tag + '_action' + (i + 1), t: 'Action Plan · ' + o.k.name, svg: svgApEach(A, probs, i, p), ap: 1, kind: 'apeach', probs: probs, idx: i }); });
     else if (probs.length) { var pgs = Math.ceil(probs.length / 5); for (var i = 0; i < pgs; i++) out.push({ name: tag + '_action' + (pgs > 1 ? i + 1 : ''), t: 'Action Plan · สรุปรวม', svg: svgApOne(A, probs, p, i, pgs), ap: 1, kind: 'apone', probs: probs, page: i, pages: pgs }); }
+    if (pgOn() && progPlan().length) { var g0 = svgProgress(A, p, 0); out.push({ name: tag + '_progress', t: 'ความคืบหน้ารายสัปดาห์', svg: g0.svg, ap: 1, kind: 'pg', page: 0 }); for (var q = 1; q < g0.pages; q++) out.push({ name: tag + '_progress' + (q + 1), t: 'ความคืบหน้ารายสัปดาห์ ' + (q + 1), svg: svgProgress(A, p, q).svg, ap: 1, kind: 'pg', page: q }); }
     var t0 = svgTimeline(A, p, res, 0); out.push({ name: tag + '_timeline', t: 'ไทม์ไลน์การแก้ไข', svg: t0.svg || t0, ap: 1, kind: 'tl', page: 0 });
     for (var j = 1; j < (t0.pages || 1); j++) out.push({ name: tag + '_timeline' + (j + 1), t: 'ไทม์ไลน์การแก้ไข ' + (j + 1), svg: svgTimeline(A, p, res, j).svg, ap: 1, kind: 'tl', page: j });
     return { slides: out, probs: all };
   }
   function apText() {
     var acts = openActs(); if (!acts.length) return '';
+    return pgText() + apText0(acts);
+  }
+  function apText0(acts) {
     var late = acts.filter(function (a) { return stOf(a) === 'late'; }), urgent = acts.filter(function (a) { return stOf(a) !== 'done'; }).sort(function (a, b) { return (stOf(b) === 'late') - (stOf(a) === 'late') || (a.due < b.due ? -1 : 1); }).slice(0, 3);
     var ic = function (a) { var t = stOf(a); return t === 'late' ? '🔴' : t === 'done' ? '✅' : t === 'doing' ? '🟡' : '⚪'; };
     return '\n🛠 Action Plan · งาน ' + acts.length + ' · ล่าช้า ' + late.length + ' · เสร็จ ' + acts.filter(function (a) { return a.status === 'done'; }).length + '\n' + groupActs(acts).map(function (g) {
       var open = g.acts.filter(function (a) { return a.status !== 'done'; }), show = open.length ? open : g.acts;
       return '▸ ' + g.kname + ' (' + g.acts.length + ' งาน)\n' + show.slice(0, 3).map(function (a) { return '   ' + ic(a) + ' ' + a.title + ' — ' + a.owner + ' · ครบ ' + dTh(a.due) + (a.pct ? ' (' + a.pct + '%)' : ''); }).join('\n') + (show.length > 3 ? '\n   … อีก ' + (show.length - 3) + ' งาน' : '');
     }).join('\n') + '\n';
+  }
+
+  /* ================= ความคืบหน้ารายสัปดาห์ (Hub v19) =================
+     ใช้กับรายงานรายสัปดาห์ + Action Plan · เทียบผล KPI สัปดาห์นี้กับสัปดาห์ก่อน (ดูทิศทาง ต่ำ = ดี ด้วย)
+     • ดีขึ้น → งานที่ยังไม่เสร็จของ KPI นั้น +5% (ดีขึ้นน้อย) / +10% (ดีขึ้น ≥ 1 pt · หน่วยอื่น ≥ 5% ของค่าเดิม) · อัตโนมัติสูงสุด 90% · 100% ผู้ดูแลกดเอง
+     • ทรงตัว / แย่ลง → % คงเดิม + ป้าย "ต้องติดตาม" · แย่ลง 2 สัปดาห์ติด = "ควรปรับแนวทาง"
+     • งานที่เลยวันครบ หรือครบภายในสัปดาห์ที่รายงาน → เลื่อนวันครบไปวันเสาร์ของสัปดาห์ประชุม
+     • ผู้ดูแลแก้ % เองได้ (✎) · สัปดาห์ถัดไประบบบวกต่อจากค่าที่แก้
+     เก็บในงานแต่ละงาน: wk = วันจันทร์ของสัปดาห์ที่คิดแล้ว · pp = % ก่อนคิด · wr = ผล 1/0/-1 · fl = 0/1/2 · pm = 1 แก้เอง · d0 = วันครบเดิมก่อนเลื่อน
+     ประวัติค่า KPI รายสัปดาห์คำนวณจากข้อมูลจริงทุกครั้ง (ไม่ต้องเก็บ) */
+  var PG_CAP = 90;
+  function pgOn() { return !!LAST && LAST.p.mode === 'W' && !!UI.ap; }
+  function kRes(kid) { var all = (LAST && LAST.res || []).concat(LAST && LAST.xres || []); for (var i = 0; i < all.length; i++) if (all[i].k.id === kid) return all[i]; return null; }
+  function nextDue(p) { var b = addD(p.a, 7), t = today(), d = b > t ? b : t; if (dow(d) === 0) d = addD(d, 1); return addD(monday(d), 5); }
+  function flatD(o) { return o.k.unit === '%' ? Math.abs(o.d) < 0.05 : Math.abs(o.d) < Math.abs(o.pv || 0) * 0.005; }
+  function decRun(o) { var tv = (o && o.trend || []).map(function (t) { return t.v; }), n = 0; for (var j = tv.length - 1; j > 0 && tv[j] != null && tv[j - 1] != null && better(o.k, tv[j] - tv[j - 1]) < 0; j--) n++; return n; }
+  function wkRes(o) {
+    if (!o || o.v == null || o.pv == null || o.d == null) return { r: null, add: 0, fl: 0 };
+    var r = flatD(o) ? 0 : better(o.k, o.d), big = o.k.unit === '%' ? Math.abs(o.d) >= 1 - 1e-9 : Math.abs(o.d) >= Math.abs(o.pv) * 0.05;
+    return { r: r, add: r > 0 ? (big ? 10 : 5) : 0, fl: r > 0 ? 0 : r < 0 && decRun(o) >= 2 ? 2 : 1 };
+  }
+  /* แผนของสัปดาห์ที่รายงาน: แต่ละ KPI ที่มีงาน → งาน + % ก่อน/หลัง + วันครบ (st: pend = รอบันทึก, applied = คิดแล้ว, done, new = สร้างหลังสัปดาห์นี้, nodata) */
+  function progPlan() {
+    if (!pgOn()) return [];
+    var p = LAST.p, nd = nextDue(p), out = [], m = {};
+    openActs().sort(byKpi).forEach(function (a) {
+      var g = m[a.kpi]; if (!g) { var o = kRes(a.kpi); g = m[a.kpi] = { kpi: a.kpi, kname: a.kname, o: o, w: wkRes(o), acts: [] }; out.push(g); }
+      var cur = a.pct || 0, it = { a: a, from: cur, to: cur, due: a.due, d0: null, st: 'pend' };
+      if (a.status === 'done') { it.st = 'done'; it.from = it.to = 100; }
+      else if (a.wk && a.wk >= p.a) { it.st = 'applied'; it.from = a.pp != null ? a.pp : cur; it.d0 = a.wk === p.a ? a.d0 || null : null; }
+      else if (a.created > p.b) it.st = 'new';
+      else if (g.w.r == null) it.st = 'nodata';
+      else { it.to = cur >= PG_CAP ? cur : Math.min(PG_CAP, cur + g.w.add); if (a.due <= p.b || a.due < today()) { it.d0 = a.due; it.due = nd; } }
+      g.acts.push(it);
+    });
+    return out;
+  }
+  function pgPending(plan) { return (plan || progPlan()).reduce(function (n, g) { return n + g.acts.filter(function (it) { return it.st === 'pend'; }).length; }, 0); }
+  function applyProg() {
+    var p = LAST.p, plan = progPlan(), list = clone(actions()), n = 0;
+    plan.forEach(function (g) {
+      g.acts.forEach(function (it) {
+        if (it.st !== 'pend') return; var a = list.filter(function (x) { return x.id === it.a.id; })[0]; if (!a) return;
+        a.pp = it.from; a.pct = it.to; a.wk = p.a; a.wr = g.w.r; a.fl = g.w.fl; a.pm = 0;
+        if (it.d0) { a.d0 = a.due; a.due = it.due; } else delete a.d0;
+        if (a.status === 'todo' && a.pct > 0) a.status = 'doing'; n++;
+      });
+    });
+    return saveActions(list, 'อัปเดตความคืบหน้า ' + n + ' งานแล้ว');
+  }
+  function undoProg() {
+    var p = LAST.p, list = clone(actions()), n = 0;
+    list.forEach(function (a) { if (a.wk !== p.a || a.status === 'done') return; if (a.pp != null) a.pct = a.pp; if (a.d0) a.due = a.d0; ['wk', 'pp', 'wr', 'fl', 'd0', 'pm'].forEach(function (f) { delete a[f]; }); n++; });
+    return saveActions(list, 'ยกเลิกความคืบหน้าสัปดาห์นี้ ' + n + ' งานแล้ว');
+  }
+  function resChip(w) { return w.r == null ? { t: 'ไม่มีข้อมูล', c: MUT } : w.r > 0 ? { t: 'ดีขึ้น ▲', c: GREEN } : w.r < 0 ? { t: 'แย่ลง ▼', c: RED } : { t: 'ทรงตัว', c: MUT }; }
+  function nextStep(g) {
+    var o = g.o, w = g.w, sc = (g.acts[0] && g.acts[0].a.scope) || '', open = g.acts.filter(function (it) { return it.st !== 'done'; }).length;
+    if (!open) return { t: 'งานเสร็จครบแล้ว → ดูผลต่ออีก 1–2 สัปดาห์', c: GREEN };
+    if (!o || o.v == null) return { t: 'ไม่มีข้อมูล KPI สัปดาห์นี้ → ตรวจการอัปโหลดข้อมูล', c: MUT };
+    if (hasT(o.k) && o.st > 0) return { t: 'ผ่านเกณฑ์แล้ว → ยืนยันผล แล้วตั้งงานเป็นเสร็จ (100%)', c: GREEN };
+    if (w.r > 0) return { t: 'ดีขึ้น → ทำต่อตามแผน', c: GREEN };
+    if (w.fl === 2) return { t: 'แย่ลง ' + decRun(o) + ' สัปดาห์ติด → ควรปรับแนวทาง ทบทวนในที่ประชุม', c: RED };
+    if (w.r < 0) return { t: 'แย่ลง → ต้องติดตาม หาสาเหตุ' + (sc && sc !== 'ทั่วประเทศ' ? 'ที่ ' + sc : ''), c: RED };
+    if (w.r === 0) return { t: 'ทรงตัว → ต้องติดตาม ว่างานทำตามแผนจริงหรือไม่', c: YEL };
+    return { t: 'ไม่มีข้อมูลสัปดาห์ก่อนให้เทียบ', c: MUT };
+  }
+  function pctTxt(it) { return (it.from === it.to ? it.to + '%' : it.from + ' → ' + it.to + '%') + (it.a.pm ? ' ✎' : ''); }
+  function avgTo(g) { var xs = g.acts; return xs.length ? Math.round(xs.reduce(function (s, it) { return s + it.to; }, 0) / xs.length) : 0; }
+  function pgCount(plan) { var c = { up: 0, flat: 0, dn: 0, na: 0, n: 0 }; plan.forEach(function (g) { c.n += g.acts.length; if (g.w.r == null) c.na++; else if (g.w.r > 0) c.up++; else if (g.w.r < 0) c.dn++; else c.flat++; }); return c; }
+  /* แบ่งหน้า: แถว KPI สูง 84 · แถวงานสูง 44 */
+  function pgPages(plan, cap) {
+    var pages = [[]], used = 0;
+    plan.forEach(function (g) {
+      var rows = [{ g: g, h: 84 }].concat(g.acts.map(function (it) { return { g: g, it: it, h: 44 }; }));
+      rows.forEach(function (r, i) { if (used + r.h + (i === 0 ? 44 : 0) > cap && pages[pages.length - 1].length) { pages.push([]); used = 0; if (i > 0) { pages[pages.length - 1].push({ g: g, h: 84, cont: 1 }); used = 84; } } pages[pages.length - 1].push(r); used += r.h; });
+    });
+    return pages;
+  }
+  function svgProgress(A, p, page) {
+    var W = 1920, H = 1080, s = svgOpen(W, H) + defs(A, W, H) + header(A, W, 'ความคืบหน้ารายสัปดาห์', p), plan = progPlan(), c = pgCount(plan), pend = pgPending(plan), y0 = 146;
+    s += panel(48, y0, W - 96, 70, 14, false) + T(76, y0 + 45, 'ติดตาม ' + plan.length + ' เรื่อง · ' + c.n + ' งาน', 24, 800, INK);
+    [['ดีขึ้น ' + c.up, GREEN], ['ทรงตัว ' + c.flat, MUT], ['แย่ลง ' + c.dn, RED]].forEach(function (q, i) { s += T(520 + i * 200, y0 + 45, q[0], 24, 800, q[1]); });
+    s += T(W - 76, y0 + 45, pend ? '⚠ ยังไม่บันทึกความคืบหน้า ' + pend + ' งาน (ตัวเลขนี้คือที่ระบบจะคิดให้)' : 'คิดความคืบหน้าสัปดาห์นี้แล้ว · ' + label(p).replace(/\s+\(.*/, ''), 17, 700, pend ? YEL : MUT, 'end');
+    var gx = 48, gy = 236, gw = W - 96, gh = H - gy - 70;
+    s += panel(gx, gy, gw, gh, 18, false);
+    if (!plan.length) return { svg: s + T(W / 2, gy + gh / 2, 'ยังไม่มีงานแก้ไขให้ติดตาม · กำหนดได้ในศูนย์รายงาน › Action Plan', 22, 600, MUT, 'middle') + footer(W, H, '') + '</svg>', pages: 1 };
+    var wk = back(p, 4), WX = [700, 820, 940, 1060], RX = 1150, BX = 1330, BW = 190, DX = 1640;
+    s += T(gx + 24, gy + 40, 'KPI / งาน', 17, 700, MUT);
+    wk.forEach(function (x, i) { s += T(WX[i], gy + 40, shortLabel(x) + (i === 3 ? ' ★' : ''), 16, 700, i === 3 ? INK : MUT, 'middle'); });
+    s += T(RX, gy + 40, 'ผลสัปดาห์นี้', 17, 700, MUT) + T(BX, gy + 40, 'ความคืบหน้างาน', 17, 700, MUT) + T(DX, gy + 40, 'วันครบ', 17, 700, MUT);
+    var pages = pgPages(plan, gh - 80), pg = pages[Math.min(page, pages.length - 1)], y = gy + 62;
+    pg.forEach(function (r) {
+      var g = r.g, o = g.o;
+      if (!r.it) {
+        var rc = resChip(g.w), ns = nextStep(g);
+        s += '<rect x="' + (gx + 12) + '" y="' + (y + 4) + '" width="' + (gw - 24) + '" height="76" rx="10" fill="' + YEL + '" fill-opacity=".09"/>';
+        s += T(gx + 24, y + 34, fit('▸ ' + g.kname + (r.cont ? ' (ต่อ)' : ''), 19, 600), 19, 800, YEL);
+        s += T(gx + 24, y + 66, fit(ns.t, 16, 1080), 16, 700, ns.c);
+        var tv = o && o.trend ? o.trend.slice(-4).map(function (t) { return t.v; }) : [null, null, o && o.pv, o && o.v];
+        tv.forEach(function (v, i) { var b = i && v != null && tv[i - 1] != null ? better(o.k, v - tv[i - 1]) : 0; s += T(WX[i], y + 36, v == null ? '–' : fmt(o.k, v), i === 3 ? 20 : 17, i === 3 ? 800 : 600, v == null ? MUT : i === 3 ? (b > 0 ? GREEN : b < 0 ? RED : INK) : SOFT, 'middle'); });
+        if (o && o.d != null) s += T(1100, y + 66, fmtD(o.k, o.d), 15, 700, g.w.r > 0 ? GREEN : g.w.r < 0 ? RED : MUT, 'end');
+        s += chipS(RX, y + 14, rc.t, rc.c, 140, 15).s;
+        if (g.w.r != null && g.w.r <= 0) s += chipS(RX, y + 46, g.w.fl === 2 ? 'ควรปรับแนวทาง' : 'ต้องติดตาม', g.w.fl === 2 ? RED : YEL, 140, 12, 0.12).s;
+        s += T(BX, y + 36, 'เฉลี่ย ' + avgTo(g) + '%', 17, 800, INK) + (g.w.add ? T(BX + 130, y + 36, '+' + g.w.add + '% / งาน', 15, 700, GREEN) : g.w.r != null ? T(BX + 130, y + 36, 'คง % เดิม', 15, 600, MUT) : '');
+        s += T(DX, y + 36, g.acts.length + ' งาน', 16, 600, SOFT);
+        y += 84;
+      } else {
+        var it = r.it, a = it.a, col = it.st === 'done' ? GREEN : it.to > it.from ? GREEN : CY;
+        s += T(gx + 48, y + 28, fit(a.title, 16, 560), 16, 600, INK) + T(WX[0] - 50, y + 28, fit('👤 ' + a.owner, 14, 400), 14, 400, SOFT);
+        if (it.st === 'new') s += chipS(RX, y + 9, 'งานใหม่', CY, 110, 12, 0.12).s; else if (it.st === 'done') s += chipS(RX, y + 9, 'เสร็จ', GREEN, 110, 12, 0.18).s;
+        s += '<rect x="' + BX + '" y="' + (y + 14) + '" width="' + BW + '" height="18" rx="9" fill="' + TRK + '" fill-opacity=".12"/>';
+        if (it.from) s += '<rect x="' + BX + '" y="' + (y + 14) + '" width="' + (BW * it.from / 100).toFixed(0) + '" height="18" rx="9" fill="' + CY + '"/>';
+        if (it.to > it.from) s += '<rect x="' + (BX + BW * it.from / 100).toFixed(0) + '" y="' + (y + 14) + '" width="' + (BW * (it.to - it.from) / 100).toFixed(0) + '" height="18" rx="4" fill="' + col + '"/>';
+        s += T(BX + BW + 12, y + 29, pctTxt(it), 15, 800, it.to > it.from ? GREEN : INK);
+        s += T(DX, y + 28, dTh(it.due), 16, 700, it.st !== 'done' && it.due < today() ? RED : INK) + (it.d0 ? T(DX + 110, y + 28, '(เลื่อนจาก ' + dTh(it.d0) + ')', 13, 600, YEL) : '');
+        y += 44;
+      }
+    });
+    s += footer(W, H, 'ดีขึ้น = +5% / +10% (ดีขึ้น ≥ 1 pt) สูงสุด 90% · 100% ผู้ดูแลยืนยัน · ✎ = แก้เอง · ทรงตัว/แย่ลง = คง % ติดตามต่อ และเลื่อนวันครบ' + (pages.length > 1 ? ' · หน้า ' + (page + 1) + '/' + pages.length : ''));
+    return { svg: s + '</svg>', pages: pages.length };
+  }
+  function pgText() {
+    if (!pgOn()) return '';
+    var plan = progPlan(); if (!plan.length) return '';
+    var p = LAST.p, c = pgCount(plan), pend = pgPending(plan), ic = function (w) { return w.r == null ? '⚪' : w.r > 0 ? '🔵' : w.r < 0 ? '🔴' : '🟡'; };
+    return '\n📈 ความคืบหน้ารายสัปดาห์ · ' + label(p).replace(/\s+\(.*/, '') + ' เทียบ ' + label(prevOf(p)).replace(/\s+\(.*/, '') + '\nดีขึ้น ' + c.up + ' · ทรงตัว ' + c.flat + ' · แย่ลง ' + c.dn + (pend ? ' (ยังไม่บันทึก)' : '') + '\n' + plan.map(function (g) {
+      var o = g.o, ns = nextStep(g), open = g.acts.filter(function (it) { return it.st !== 'done'; });
+      return ic(g.w) + ' ' + g.kname + (o && o.v != null ? ' ' + (o.pv != null ? fmt(o.k, o.pv) + ' → ' : '') + fmt(o.k, o.v) : '') + '\n   งาน ' + g.acts.length + ' · เฉลี่ย ' + avgTo(g) + '%' + (g.w.add ? ' (+' + g.w.add + '%)' : '') + (open.length ? ' · ครบ ' + dTh(open.map(function (it) { return it.due; }).sort()[0]) : '') + '\n   ' + ns.t;
+    }).join('\n') + '\n';
+  }
+  function pgEditor() {
+    if (!LAST) return '';
+    if (LAST.p.mode !== 'W') return '<h3>ความคืบหน้ารายสัปดาห์ <small>ใช้กับรายงานรายสัปดาห์ · เลือก "รายสัปดาห์" แล้วสร้างตัวอย่างใหม่</small></h3>';
+    var plan = progPlan(), p = LAST.p, pend = pgPending(plan), done = plan.some(function (g) { return g.acts.some(function (it) { return it.st === 'applied'; }); });
+    if (!plan.length) return '';
+    return '<h3>ความคืบหน้ารายสัปดาห์ <small>' + esc(label(p).replace(/\s+\(.*/, '')) + ' เทียบ ' + esc(label(prevOf(p)).replace(/\s+\(.*/, '')) + ' · ดีขึ้น +5% / +10% (ดีขึ้น ≥ 1 pt) สูงสุด 90% · ทรงตัว/แย่ลง = คง % + ต้องติดตาม · งานที่เลยวันครบเลื่อนไป ' + esc(dTh(nextDue(p), 1)) + ' · แก้ % เองได้ในตารางงานด้านล่าง</small></h3>' +
+      '<div class="rep-tw"><table class="rep-t pg-t"><thead><tr><th>KPI / งาน</th><th>สัปดาห์ก่อน → นี้</th><th>ผล</th><th>%</th><th>วันครบ</th><th>สิ่งที่ต้องทำต่อ</th></tr></thead><tbody>' + plan.map(function (g) {
+        var o = g.o, rc = resChip(g.w), ns = nextStep(g), cls = function (c) { return c === GREEN ? 'good' : c === RED ? 'bad' : ''; };
+        return '<tr class="pg-k"><td><b>' + esc(g.kname) + '</b></td><td class="nw">' + (o && o.v != null ? (o.pv != null ? esc(fmt(o.k, o.pv)) + ' → ' : '') + '<b>' + esc(fmt(o.k, o.v)) + '</b>' + (o.d != null ? ' <small class="' + cls(rc.c) + '">' + esc(fmtD(o.k, o.d)) + '</small>' : '') : '–') + '</td><td class="nw"><b class="' + cls(rc.c) + '">' + rc.t + '</b>' + (g.w.r != null && g.w.r <= 0 ? ' <small class="' + (g.w.fl === 2 ? 'bad' : '') + '">' + (g.w.fl === 2 ? 'ควรปรับแนวทาง' : 'ต้องติดตาม') + '</small>' : '') + '</td><td class="nw">' + (g.w.add ? '+' + g.w.add + '% / งาน' : g.w.r != null ? 'คงเดิม' : '') + '</td><td></td><td class="' + cls(ns.c) + '">' + esc(ns.t) + '</td></tr>' +
+          g.acts.map(function (it) { return '<tr><td style="padding-left:18px">' + esc(it.a.title) + ' <small>· ' + esc(it.a.owner) + '</small></td><td></td><td><small>' + ({ pend: 'รอบันทึก', applied: 'คิดแล้ว', done: 'เสร็จ', 'new': 'งานใหม่ (เริ่มสัปดาห์หน้า)', nodata: 'ไม่มีข้อมูล' })[it.st] + '</small></td><td class="nw' + (it.to > it.from ? ' good' : '') + '">' + esc(pctTxt(it)) + '</td><td class="nw">' + esc(dTh(it.due)) + (it.d0 ? ' <small>(เดิม ' + esc(dTh(it.d0)) + ')</small>' : '') + '</td><td></td></tr>'; }).join('');
+      }).join('') + '</tbody></table></div>' +
+      '<div class="rep-row">' + (pend ? '<button type="button" class="btn pri" id="pgApply">อัปเดตความคืบหน้าสัปดาห์นี้ (' + pend + ' งาน)</button><span class="rep-note">บันทึกลง Sheet · กดซ้ำไม่บวกซ้ำ (คิดสัปดาห์ละครั้ง)</span>' : '<span class="rep-note">คิดความคืบหน้าสัปดาห์นี้ครบแล้ว</span>') + (done ? '<button type="button" class="btn sec" id="pgUndo">ยกเลิกการคิดสัปดาห์นี้</button>' : '') + '</div>';
+  }
+  function nProgress(P, A, p, page) {
+    var sl = NP(P, A, p, 'ความคืบหน้ารายสัปดาห์'), plan = progPlan(), c = pgCount(plan), pend = pgPending(plan);
+    [['ติดตาม ' + plan.length + ' เรื่อง · ' + c.n + ' งาน', INK], ['ดีขึ้น ' + c.up, GREEN], ['ทรงตัว ' + c.flat, MUT], ['แย่ลง ' + c.dn, RED]].forEach(function (q, i) { tx(sl, q[0], 60 + (i ? 300 + i * 200 : 0), 146, i ? 190 : 420, 50, { size: 24, bold: true, color: q[1] }); });
+    if (pend) tx(sl, '⚠ ยังไม่บันทึก ' + pend + ' งาน (ตัวเลขที่ระบบจะคิดให้)', 1240, 146, 632, 50, { size: 16, bold: true, color: YEL, align: 'right' });
+    if (!plan.length) { tx(sl, 'ยังไม่มีงานแก้ไขให้ติดตาม', 48, 500, 1824, 60, { color: MUT, align: 'center', size: 26 }); return NF(P, sl, ''); }
+    var wk = back(p, 4), pages = pgPages(plan, 1080 - 236 - 150), pg = pages[Math.min(page, pages.length - 1)];
+    var rows = [['KPI / งาน'].concat(wk.map(function (x, i) { return shortLabel(x) + (i === 3 ? ' ★' : ''); })).concat(['ผลสัปดาห์นี้', 'ความคืบหน้า', 'สิ่งที่ต้องทำต่อ / วันครบ'])];
+    pg.forEach(function (r) {
+      var g = r.g, o = g.o;
+      if (!r.it) {
+        var rc = resChip(g.w), ns = nextStep(g), tv = o && o.trend ? o.trend.slice(-4).map(function (t) { return t.v; }) : [null, null, o && o.pv, o && o.v], band = { fill: { color: TH === 'light' ? 'FBF5E6' : '2A3A5E' } };
+        rows.push([{ text: g.kname + (r.cont ? ' (ต่อ)' : ''), options: Object.assign({ bold: true, color: hx(YEL) }, band) }].concat(tv.map(function (v, i) { var b = i && v != null && tv[i - 1] != null ? better(o.k, v - tv[i - 1]) : 0; return { text: v == null ? '–' : fmt(o.k, v), options: Object.assign({ align: 'center', bold: i === 3, color: hx(i === 3 ? (b > 0 ? GREEN : b < 0 ? RED : INK) : SOFT) }, band) }; })).concat([
+          { text: rc.t + (g.w.r != null && g.w.r <= 0 ? '\n' + (g.w.fl === 2 ? 'ควรปรับแนวทาง' : 'ต้องติดตาม') : ''), options: Object.assign({ bold: true, align: 'center', color: hx(rc.c) }, band) },
+          { text: 'เฉลี่ย ' + avgTo(g) + '%' + (g.w.add ? '  (+' + g.w.add + '%)' : ''), options: Object.assign({ bold: true, color: hx(g.w.add ? GREEN : INK) }, band) },
+          { text: ns.t, options: Object.assign({ bold: true, color: hx(ns.c) }, band) }]));
+      } else {
+        var it = r.it;
+        rows.push(['    • ' + it.a.title + '  (' + it.a.owner + ')', '', '', '', '', it.st === 'new' ? 'งานใหม่' : it.st === 'done' ? 'เสร็จ' : '', { text: pctTxt(it), options: { bold: true, color: hx(it.to > it.from ? GREEN : INK) } }, { text: 'ครบ ' + dTh(it.due) + (it.d0 ? '  (เลื่อนจาก ' + dTh(it.d0) + ')' : ''), options: { color: hx(it.d0 ? YEL : INK) } }]);
+      }
+    });
+    tableN(sl, rows, 40, 210, 1840, [540, 115, 115, 115, 115, 180, 220, 440], { size: 12 });
+    NF(P, sl, 'ดีขึ้น = +5% / +10% (ดีขึ้น ≥ 1 pt) สูงสุด 90% · 100% ผู้ดูแลยืนยัน · ✎ = แก้เอง · ทรงตัว/แย่ลง = คง % ติดตามต่อ และเลื่อนวันครบ' + (pages.length > 1 ? ' · หน้า ' + (page + 1) + '/' + pages.length : ''));
+  }
+  /* KPI ที่มีงานค้างแต่ไม่ได้เลือกในรายงานรอบนี้ → คำนวณเพิ่มไว้ใช้กับความคืบหน้าเท่านั้น (ไม่แสดงในสไลด์อื่น) */
+  function extraRes(list, p) {
+    if (!UI.ap || p.mode !== 'W') return Promise.resolve([]);
+    var have = {}, need = {}; list.forEach(function (k) { have[k.id] = 1; });
+    actions().forEach(function (a) { if (a.status !== 'done' && !have[a.kpi]) need[a.kpi] = 1; });
+    var ks = kpis().filter(function (k) { return need[k.id] && k.on !== false && AD[k.sys] && String(k.modes || '').indexOf('W') >= 0; });
+    if (!ks.length) return Promise.resolve([]);
+    var sy = {}; ks.forEach(function (k) { sy[k.sys] = 1; });
+    return ensure(Object.keys(sy)).then(function () { return compute(ks, p, { trend: true }); }).catch(function (e) { console.warn('[report] extra', e); return []; });
   }
 
   /* ---- editor (in the report panel) ---- */
@@ -940,7 +1120,7 @@
     var oSel = function (v) { return '<select data-a="owner">' + os.concat(os.indexOf(v) < 0 && v ? [v] : []).map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '<option value="__new">+ พิมพ์ชื่ออื่น…</option></select>'; };
     var hSel = function (v) { return '<select data-a="hz">' + ['w', 'm', 'n', 'c'].map(function (h) { return '<option value="' + h + '"' + (h === v ? ' selected' : '') + '>' + HZ[h].t + '</option>'; }).join('') + '</select>'; };
     var nHid = probs.filter(function (o) { return hiddenK(o.k.id); }).length;
-    var html = '<h3>Action Plan <small>ปัญหาจากผลที่เลือก ' + probs.length + ' เรื่อง' + (nHid ? ' · ซ่อนในรอบนี้ ' + nHid : '') + ' · ติ๊กแนวทาง เลือกผู้รับผิดชอบและระยะเวลา แล้วกดบันทึก · เอาติ๊ก "แสดง" ออกถ้าไม่นำเสนอเรื่องนั้นในรอบนี้</small></h3>';
+    var html = pgEditor() + '<h3>Action Plan <small>ปัญหาจากผลที่เลือก ' + probs.length + ' เรื่อง' + (nHid ? ' · ซ่อนในรอบนี้ ' + nHid : '') + ' · ติ๊กแนวทาง เลือกผู้รับผิดชอบและระยะเวลา แล้วกดบันทึก · เอาติ๊ก "แสดง" ออกถ้าไม่นำเสนอเรื่องนั้นในรอบนี้</small></h3>';
     if (!probs.length) html += '<p class="rep-note">ไม่มี KPI ที่ไม่ผ่านเกณฑ์หรือแย่ลงในผลที่เลือก</p>';
     probs.forEach(function (o, pi) {
       var k = o.k, an = o.an, have = actsFor(k.id).filter(function (a) { return a.status !== 'done'; }), hid = hiddenK(k.id);
@@ -961,7 +1141,7 @@
       (acts.length ? '<div class="rep-tw"><table class="rep-t"><thead><tr><th title="แสดงในรายงานรอบนี้">แสดง</th><th>งาน</th><th>KPI</th><th>ผู้รับผิดชอบ</th><th>ช่วง</th><th>สถานะ</th><th>%</th><th></th></tr></thead><tbody>' + acts.map(function (a) {
         return '<tr data-id="' + esc(a.id) + '"' + (hiddenA(a.id) || hiddenK(a.kpi) ? ' class="off"' : '') + '><td><input type="checkbox" data-showa="' + esc(a.id) + '"' + (hiddenA(a.id) ? '' : ' checked') + (hiddenK(a.kpi) ? ' disabled title="KPI นี้ถูกซ่อนในรอบนี้"' : '') + ' aria-label="แสดงในรายงานรอบนี้"></td><td><input data-e="title" value="' + esc(a.title) + '" maxlength="160" style="min-width:260px"></td><td>' + esc(a.kname) + '</td><td>' + esc(a.owner) + '</td><td class="nw"><input type="date" data-e="start" value="' + a.start + '"> – <input type="date" data-e="due" value="' + a.due + '"></td>' +
           '<td><select data-e="status">' + ['todo', 'doing', 'done'].map(function (s) { return '<option value="' + s + '"' + (a.status === s ? ' selected' : '') + '>' + STT[s].t + '</option>'; }).join('') + '</select>' + (stOf(a) === 'late' ? ' <b class="bad">ล่าช้า</b>' : '') + '</td>' +
-          '<td><input type="number" min="0" max="100" step="5" data-e="pct" value="' + (a.pct || 0) + '" style="width:64px"></td><td><button type="button" class="act" data-del="' + esc(a.id) + '" title="ลบ">✕</button></td></tr>';
+          '<td><input type="number" min="0" max="100" step="5" data-e="pct" value="' + (a.pct || 0) + '" style="width:64px"' + (a.pm ? ' title="แก้เอง"' : '') + '>' + (a.pm ? ' ✎' : '') + '</td><td><button type="button" class="act" data-del="' + esc(a.id) + '" title="ลบ">✕</button></td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="rep-note">ยังไม่มีงาน</p>') +
       '<div class="rep-row"><button type="button" class="btn pri" id="apSave">บันทึก Action Plan และอัปเดตสไลด์</button><span class="rep-note">บันทึกลง Sheet ของ Hub (เฉพาะผู้ดูแล)</span></div>';
     el.innerHTML = html; el.hidden = false;
@@ -972,6 +1152,8 @@
     [].forEach.call(el.querySelectorAll('[data-showa]'), function (c) { c.onchange = function () { setHide(UI.apHideAct, c.dataset.showa, !c.checked); rebuildAp(); }; });
     [].forEach.call(el.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { if (!confirm('ลบงานนี้?')) return; saveActions(actions().filter(function (a) { return a.id !== b.dataset.del; }), 'ลบงานแล้ว').then(rebuildAp); }; });
     [].forEach.call(el.querySelectorAll('[data-clrk]'), function (b) { b.onclick = function () { var id = b.dataset.clrk, n = actsFor(id).length, nm = (actsFor(id)[0] || {}).kname || id; if (!confirm('ลบงานทั้งหมดของ "' + nm + '" (' + n + ' งาน)?\nลบถาวร กู้คืนไม่ได้')) return; saveActions(actions().filter(function (a) { return a.kpi !== id; }), 'ล้างงานของ ' + nm + ' แล้ว').then(function (ok) { if (ok !== false) rebuildAp(); }); }; });
+    if ($('pgApply')) $('pgApply').onclick = function () { var b = this; b.disabled = true; applyProg().then(function (ok) { if (ok !== false) rebuildAp(); else b.disabled = false; }); };
+    if ($('pgUndo')) $('pgUndo').onclick = function () { if (!confirm('ยกเลิกความคืบหน้าที่คิดไว้ของสัปดาห์นี้?\n% และวันครบจะกลับเป็นค่าก่อนคิด')) return; undoProg().then(function (ok) { if (ok !== false) rebuildAp(); }); };
     $('apClrAll').onclick = function () {
       var n = actions().length, v = prompt('ล้าง Action Plan ทั้งหมด\n• ลบงานทั้งหมด ' + n + ' งาน\n• ผู้รับผิดชอบและคลังแนวทางกลับเป็นค่าเริ่มต้น\nลบถาวร กู้คืนไม่ได้ · พิมพ์คำว่า ล้าง เพื่อยืนยัน');
       if ((v || '').trim() !== 'ล้าง') { if (v != null) APP().toast('ยกเลิก · ต้องพิมพ์คำว่า ล้าง', true); return; }
@@ -979,7 +1161,7 @@
     };
     $('apSave').onclick = function () {
       var list = clone(actions()), now = today(), added = 0;
-      [].forEach.call(el.querySelectorAll('tr[data-id]'), function (tr) { var a = list.filter(function (x) { return x.id === tr.dataset.id; })[0]; if (!a) return; [].forEach.call(tr.querySelectorAll('[data-e]'), function (i) { var f = i.dataset.e, v = i.value; if (f === 'pct') v = Math.max(0, Math.min(100, Math.round(+v || 0))); if ((f === 'start' || f === 'due') && !v) return; if (f === 'title' && !v.trim()) return; a[f] = v; }); if (a.status === 'done') a.pct = 100; if (a.due < a.start) a.due = a.start; });
+      [].forEach.call(el.querySelectorAll('tr[data-id]'), function (tr) { var a = list.filter(function (x) { return x.id === tr.dataset.id; })[0]; if (!a) return; [].forEach.call(tr.querySelectorAll('[data-e]'), function (i) { var f = i.dataset.e, v = i.value; if (f === 'pct') { v = Math.max(0, Math.min(100, Math.round(+v || 0))); if (v !== (a.pct || 0)) a.pm = 1; } if ((f === 'start' || f === 'due') && !v) return; if (f === 'title' && !v.trim()) return; a[f] = v; }); if (a.pct === 100) a.status = 'done'; if (a.status === 'done') a.pct = 100; if (a.due < a.start) a.due = a.start; });
       [].forEach.call(el.querySelectorAll('.ap-p'), function (fs) {
         var o = probs[+fs.dataset.p];
         [].forEach.call(fs.querySelectorAll('.ap-row'), function (r) {
@@ -1225,6 +1407,7 @@
       else if (s2.kind === 'apone') nApOne(P, A, s2.probs, LAST.p, s2.page);
       else if (s2.kind === 'apeach') nApEach(P, A, s2.probs, s2.idx, LAST.p);
       else if (s2.kind === 'tl') nTimeline(P, A, LAST.p, LAST.res, s2.page);
+      else if (s2.kind === 'pg') nProgress(P, A, LAST.p, s2.page);
     });
   }
 
@@ -1271,6 +1454,6 @@
   window.HUB_FRAMES = { load: frameFor, drop: dropFrame };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) และ import.js (ศูนย์เติมไฟล์) */
   window.HUB_REPORT = { open: open, onShared: function () { EDIT = null; }, _calc: calc, _period: period,
     /* ใช้ทดสอบเท่านั้น */
-    _t: { set: function (last, ui, acts) { LAST = last; Object.assign(UI, ui || {}); if (acts) AP.actions = acts; last.res.forEach(function (o) { o.st = status(o.k, o.v, o.pv); o.better = better(o.k, o.d); }); }, line: function () { return LAST.line; }, ap: function () { renderAp(); return ($('repAp') || {}).innerHTML || ''; }, render: function () { return assets().then(renderSlides).then(function () { return SLIDES.map(function (x) { return { t: x.t, svg: x.svg, kind: x.kind }; }).concat([{ t: 'story', svg: LAST.story.svg }]); }); },
+    _t: { set: function (last, ui, acts) { LAST = last; Object.assign(UI, ui || {}); if (acts) AP.actions = acts; last.res.concat(last.xres || []).forEach(function (o) { o.st = status(o.k, o.v, o.pv); o.better = better(o.k, o.d); }); }, line: function () { return LAST.line; }, ap: function () { renderAp(); return ($('repAp') || {}).innerHTML || ''; }, render: function () { return assets().then(renderSlides).then(function () { return SLIDES.map(function (x) { return { t: x.t, svg: x.svg, kind: x.kind }; }).concat([{ t: 'story', svg: LAST.story.svg }]); }); },
       pptx: function () { return (window.PptxGenJS ? Promise.resolve() : loadLib(CDN.pptx)).then(function () { var P = new window.PptxGenJS(); P.layout = 'LAYOUT_WIDE'; return assets().then(smallLogo).then(function (A) { buildNative(P, A); return P.write({ outputType: 'base64', compression: true }); }); }); } } };
 })();
