@@ -29,7 +29,9 @@
       util: { name: 'อัตราการใช้งานรถบริษัท', unit: '%', dir: 1 },
       pcars: { name: 'อัตราส่วนรถบริษัท (ทำกำไร)', unit: '%', dir: 1 },
       ratio: { name: 'ค่าใช้จ่ายต่อรายได้', unit: '%', dir: -1 },
-      fr: { name: 'น้ำมันต่อรายได้', unit: '%', dir: -1 }
+      fr: { name: 'น้ำมันต่อรายได้', unit: '%', dir: -1 },
+      klAB: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ AB (040)', unit: 'num', dir: 1, note: 'กม./ลิตร = ระยะทาง ÷ (ค่าน้ำมัน ÷ ราคาวันจันทร์ของสัปดาห์)' },
+      klCC: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042)', unit: 'num', dir: 1, note: 'กม./ลิตร' }
     },
     calc: function (w, key, a, b) {
       var r = this.idx(w, a, b); if (r[1] < 0 || r[1] < r[0]) return null;
@@ -77,10 +79,19 @@
     },
     metrics: {
       pa: { name: 'อัตราเที่ยววิ่งตาม PA (แผนเที่ยววิ่ง)', unit: '%', dir: -1, note: 'เที่ยวที่ปล่อยจริง ÷ รถตามแผน (วันกำหนดส่ง ÷ PA) × 100' },
-      eff: { name: 'ประสิทธิภาพการจัดส่ง', unit: '%', dir: 1 }
+      eff: { name: 'ประสิทธิภาพการจัดส่ง', unit: '%', dir: 1 },
+      cAB: { name: 'ต้นทุนกระจาย (AB)', unit: '%', dir: -1, note: 'ต้นทุนขนส่ง ÷ รายได้ค่าขนส่ง (NIMEX06006)' },
+      cCC: { name: 'ต้นทุนกระจาย (CC)', unit: '%', dir: -1, note: 'ต้นทุนขนส่ง ÷ รายได้ค่าขนส่ง (NIMEX06006)' }
     },
     calc: function (w, key, a, b) {
       var ds = []; for (var d = a; d <= b; d = addD(d, 1)) ds.push(d);
+      if (key === 'cAB' || key === 'cCC') return call(w, { ds: ds, s: key.slice(1) }, [   /* ต้นทุนกระจาย: สูตรเดิมของหน้าต้นทุน (costRows → costAgg → costPick) */
+        'var keep=keepFn({group:"all",zone:"",dc:""}),rows=MD.costRows(A.ds,keep,cf());if(!rows.length)return null;',
+        'var pk=function(L){var t=MD.costPick(MD.costAgg(L),"dist",A.s);return [t.pct,t.r]};',
+        'var t=pk(rows);if(t[0]==null)return null;',
+        'var g=function(kf,nf){var m={};rows.forEach(function(r){var k=kf(r[1]);(m[k]=m[k]||[]).push(r)});return Object.keys(m).map(function(k){var x=pk(m[k]);return [nf?nf(k):k,x[0],x[1]]}).filter(function(x){return x[1]!=null})};',
+        'return {v:t[0],n:null,region:g(function(k){return MD.M.zoneOf(k)}),dc:g(function(k){return k},function(k){return MD.M.name(k)})};'
+      ].join(''));
       return call(w, { ds: ds, k: key }, [
         'var keep=keepFn({group:"all",zone:"",dc:""}),D={plan:A.ds,perf:A.ds};',
         'var f=function(o){if(A.k==="pa")return o.plan[0]&&o.act[0]!=null?o.act[0]/o.plan[0]*100:null;return o.eff[0]};',

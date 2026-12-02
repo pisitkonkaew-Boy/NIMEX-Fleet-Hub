@@ -6,7 +6,9 @@ var ALLOWED = { style: ['a', 'b'] };
 var GID = /^[a-z0-9-]{1,20}$/, SID = /^[a-z0-9-]{1,30}$/;
 var ICONS = ['truck','route','user','coin','chart','gauge','fuel','clock','grid','map','box','wrench','doc'];  /* v6 */
 /* v6 · ค่าเฉพาะผู้ดูแล (Action Plan) เก็บในแท็บ Private ไม่ส่งให้ผู้ชม: actions = งานแก้ไข · owners = รายชื่อผู้รับผิดชอบ · playbook = คลังแนวทางต่อ KPI */
-var PRIVATE = ['actions', 'owners', 'playbook'];
+/* v7 · KPI Monthly (kpim.js): kpim = ผลที่กรอกเอง + ภาพนิ่งตอนปิดงวด รายเดือน · kpimcfg = น้ำหนัก/เกณฑ์ที่ผู้ดูแลแก้ */
+var PRIVATE = ['actions', 'owners', 'playbook', 'kpim', 'kpimcfg'];
+var MONTH = /^\d{4}-\d{2}$/;
 var DATE = /^\d{4}-\d{2}-\d{2}$/;
 function str_(x, max) { return typeof x === 'string' && x.length <= max; }
 /* v5 · hidden = id ระบบที่ซ่อนจากผู้ชม · extra = ลิงก์ระบบที่ผู้ดูแลเพิ่มเอง · slotHide = จำนวนช่องว่างที่ซ่อนต่อกลุ่ม
@@ -35,6 +37,13 @@ function valid_(k, v) {
   if (k === 'playbook') return v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 80 && JSON.stringify(v).length <= 45000 && Object.keys(v).every(function (id) {
     return str_(id, 30) && Array.isArray(v[id]) && v[id].length <= 12 && v[id].every(function (x) { return x && str_(x.t, 160) && x.t.length > 0 && str_(x.o, 40); });
   });
+  if (k === 'kpim') return v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 240 && JSON.stringify(v).length <= 45000 && Object.keys(v).every(function (m) {
+    var e = v[m]; if (!MONTH.test(m) || !e || typeof e !== 'object' || Array.isArray(e)) return false;
+    if (e.man !== undefined && !(e.man && typeof e.man === 'object' && Object.keys(e.man).length <= 80 && Object.keys(e.man).every(function (n) { var x = e.man[n]; return /^\d{1,3}$/.test(n) && (x === 'NA' || (typeof x === 'number' && isFinite(x))); }))) return false;
+    if (e.snap !== undefined && !(e.snap && typeof e.snap === 'object' && DATE.test(e.snap.at) && JSON.stringify(e.snap).length <= 6000)) return false;
+    return Object.keys(e).every(function (x) { return x === 'man' || x === 'snap'; });
+  });
+  if (k === 'kpimcfg') return v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length <= 20000 && Object.keys(v).every(function (x) { return ['w', 'th', 'base', 'grade', 'target'].indexOf(x) >= 0; });
   if (k === 'kpis') return Array.isArray(v) && v.length <= 80 && JSON.stringify(v).length <= 40000 && v.every(function (x) {
     return x && str_(x.id, 30) && str_(x.dim, 40) && str_(x.sys, 30) && str_(x.key, 30) && str_(x.name, 80) && /^[DWM]{1,3}$/.test(x.modes) &&
       ['%', 'baht', 'min', 'num'].indexOf(x.unit) >= 0 && (x.dir === 1 || x.dir === -1) && (x.target === null || typeof x.target === 'number') && typeof x.on === 'boolean';

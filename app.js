@@ -283,6 +283,7 @@
     };
   }
 
+  function openKpim() { if (window.HUB_KPIM_UI) window.HUB_KPIM_UI.open(); else toast('กำลังโหลด KPI Monthly…'); }
   /* ---------- rail + tabs + segment ---------- */
   function renderNav() {
     var r = '<div class="plate"><img src="logo.png" alt="NIMEX"></div>';
@@ -293,9 +294,11 @@
         r += '<a href="' + esc(href(s)) + '" target="_blank" rel="noopener"' + (isHidden(s) ? ' class="off" title="ซ่อนจากผู้ชม"' : '') + '>' + ic(s.icon) + esc(s.name) + '</a>';
       });
     });
+    if (admin && window.HUB_KPIM) r += '<div class="sec">KPI แผนก</div><a href="#" data-kpim="1">' + ic('chart') + 'KPI Monthly</a>';
     r += '<div class="sp"></div><div class="ver">NIMEX Fleet Hub · v' + window.HUB_V + '</div>';
     $('rail').innerHTML = r;
     $('rail').querySelector('[data-g="all"]').onclick = function (e) { e.preventDefault(); setGroup('all'); scrollTo({ top: 0, behavior: 'smooth' }); };
+    var km = $('rail').querySelector('[data-kpim]'); if (km) km.onclick = function (e) { e.preventDefault(); openKpim(); };
     $('seg').innerHTML = '<button data-g="all">ทั้งหมด</button>' + G.map(function (g) { return '<button data-g="' + g.id + '">' + esc(g.short) + '</button>'; }).join('');
     $('tabs').innerHTML = '<button data-g="all">' + ic('grid') + 'ทั้งหมด</button>' + G.map(function (g) { return '<button data-g="' + g.id + '">' + ic(g.icon) + esc(g.short) + '</button>'; }).join('');
     [].forEach.call(document.querySelectorAll('#seg button,#tabs button'), function (b) { b.onclick = function () { setGroup(b.dataset.g); }; });
@@ -312,11 +315,12 @@
     var k = '<div class="kpi"><b>' + on.length + '</b><span>ระบบที่เปิดใช้' + (admin && on.length < all().length ? ' · ซ่อน ' + (all().length - on.length) : '') + '</span></div>';
     G.forEach(function (g) { k += '<div class="kpi"><b>' + on.filter(function (s) { return groupOf(s) === g.id; }).length + '<small>/' + slotsOf(g.id) + '</small></b><span>' + esc(g.short) + '</span></div>'; });
     $('hero').innerHTML = '<div><h2>ศูนย์รวม Dashboard ระบบรถ</h2><p>เลือกระบบที่ต้องการดู ระบบจะเปิดในแท็บใหม่' + (admin ? ' · ลิงก์ทุกใบเปิดในโหมดผู้ดูแล (เข้าสู่ระบบอัตโนมัติ)' : '') + '</p>' +
-      (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="openImport">' + ic('upload') + 'เติมไฟล์รายงาน</button><button type="button" class="btn sec" id="openHealth">' + ic('pulse') + '<span>' + esc(window.HUB_HEALTH ? window.HUB_HEALTH.label() : 'สุขภาพข้อมูล') + '</span></button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
+      (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="openKpim">' + ic('chart') + 'KPI Monthly</button><button type="button" class="btn sec" id="openImport">' + ic('upload') + 'เติมไฟล์รายงาน</button><button type="button" class="btn sec" id="openHealth">' + ic('pulse') + '<span>' + esc(window.HUB_HEALTH ? window.HUB_HEALTH.label() : 'สุขภาพข้อมูล') + '</span></button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
       '</div><div class="kpis k' + Math.min(4, G.length + 1) + '">' + k + '</div>';
     if (admin) {
       $('addGroup').onclick = function () { editGroup(null); };
       $('openReport').onclick = function () { if (window.HUB_REPORT) window.HUB_REPORT.open(); else toast('กำลังโหลดศูนย์รายงาน…'); };
+      $('openKpim').onclick = openKpim;
       $('openImport').onclick = function () { if (window.HUB_IMPORT_UI) window.HUB_IMPORT_UI.open(); else toast('กำลังโหลด…'); };
       $('openHealth').onclick = function () { if (window.HUB_HEALTH) window.HUB_HEALTH.open(); else toast('กำลังโหลด…'); };
     }
