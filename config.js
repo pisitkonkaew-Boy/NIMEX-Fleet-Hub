@@ -1,7 +1,7 @@
 /* NIMEX Fleet Hub — ทะเบียนระบบ
    เพิ่ม/ลบระบบได้ที่นี่ แล้วเพิ่มเลข HUB_V เพื่อล้างแคชผู้ชม
    ลำดับ ย้ายกลุ่ม ซ่อน/แสดง ชื่อกลุ่ม และจำนวนแถว ผู้ดูแลปรับเองได้ในโหมด #admin (ค่าที่บันทึกใน Sheet ของ Hub จะใช้แทนค่าในไฟล์นี้) */
-window.HUB_V = 25;
+window.HUB_V = 26;
 /* Apps Script ของ Hub (ลงท้าย /exec) ใช้เก็บค่าที่ผู้ดูแลตั้งให้ผู้ชมทุกคนเห็นเหมือนกัน */
 window.HUB_API = 'https://script.google.com/macros/s/AKfycbxQuPWvrty_9puGb3yPXoY6AlAlPNmAdW-ddAN-3lHIy8CCjJqDZcJhwx1b9fveZwlg/exec';
 window.HUB_STYLE = 'a';   /* หน้าตาเริ่มต้น: a = Navy Classic, b = Command Night */
@@ -264,7 +264,7 @@ window.HUB_KPIM = {
         { id: 'd6', name: 'ด้านความพร้อมและการซ่อมบำรุง', w: 0.7, kpis: [
           { no: 22, name: 'อัตรารถพร้อมใช้งาน (รถทั้งหมดในระบบ)', unit: '%', w: 0.4, th: [95, 93, 91, 89], dir: 1, src: [] },
           { no: 23, name: 'ซ่อมแซมเสร็จตาม SLA', unit: '%', w: 0.2, th: [95, 90, 85, 80], dir: 1, src: [] },
-          { no: 24, name: 'บาทซ่อมแซมต่อรายได้', unit: '%', w: 0.2, th: null, base: true, mult: [0.9, 0.95, 1, 1.05], dir: -1, src: [{ sys: 'vpl', key: 'rep' }] },
+          { no: 24, name: 'บาทซ่อมแซมต่อรายได้', unit: '%', w: 0.2, th: null, base: true, mult: [0.9, 0.95, 1, 1.05], dir: -1, src: [{ sys: 'car', key: 'repAll' }] },
           { no: 25, name: 'รถเข้าซ่อมบำรุงตามรอบ (ไม่เกิน 500 กม.)', unit: '%', w: 0.15, th: [100, 99, 98, 97], dir: 1, src: [] },
           { no: 26, name: 'รถกระจายและอุปกรณ์พร้อมส่งมอบ', unit: '%', w: 0.05, th: [100, 99, 98, 97], dir: 1, src: [] }] },
         { id: 'd7', name: 'ด้านการเคลม', w: 0.3, kpis: [

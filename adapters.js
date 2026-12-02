@@ -31,14 +31,17 @@
       ratio: { name: 'ค่าใช้จ่ายต่อรายได้', unit: '%', dir: -1 },
       fr: { name: 'น้ำมันต่อรายได้', unit: '%', dir: -1 },
       klAB: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ AB (040)', unit: 'num', dir: 1, note: 'กม./ลิตร = ระยะทาง ÷ (ค่าน้ำมัน ÷ ราคาวันจันทร์ของสัปดาห์)' },
-      klCC: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042)', unit: 'num', dir: 1, note: 'กม./ลิตร' }
+      klCC: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042)', unit: 'num', dir: 1, note: 'กม./ลิตร' },
+      repAll: { name: 'บาทซ่อมแซมต่อรายได้ (รถทั้งหมด)', unit: '%', dir: -1, note: 'ค่าซ่อม ÷ รายได้ × 100 · กลุ่มรถทั้งหมด (ไม่ใช่เฉพาะรถใช้งาน)' }
     },
     calc: function (w, key, a, b) {
       var r = this.idx(w, a, b); if (r[1] < 0 || r[1] < r[0]) return null;
       return call(w, { r: r, k: key }, [
-        'var f=A.k==="pf"?pfOf:M_[A.k];',
-        'var o=total(A.r,filt());if(!o.carsN&&!o.rev)return null;',
-        'var Z=dim("zone",A.r,filt({zone:"",dc:""})),D=dim("dc",A.r,filt({dc:""})).filter(function(x){return x.carsN>0});',
+        /* repAll = ค่าซ่อม ÷ รายได้ ของ "รถทั้งหมด" (group all) · ตัวอื่นใช้ตัวกรองเริ่มต้นของหน้า (รถใช้งาน) */
+        'var G=A.k==="repAll"?{group:"all"}:{};',
+        'var f=A.k==="pf"?pfOf:A.k==="repAll"?function(o){return o.rev?o.rep/o.rev*100:NaN}:M_[A.k];',
+        'var o=total(A.r,filt(G));if(!o.carsN&&!o.rev)return null;',
+        'var Z=dim("zone",A.r,filt(Object.assign({zone:"",dc:""},G))),D=dim("dc",A.r,filt(Object.assign({dc:""},G))).filter(function(x){return x.carsN>0});',
         'var num=function(v){return typeof v==="number"&&isFinite(v)?v:null};',
         'return {v:num(f(o)),cnt:o.carsN,region:Z.map(function(x){return [x.name,num(f(x)),x.carsN]}),dc:D.map(function(x){return [x.name,num(f(x)),x.carsN]})};'
       ].join(''));
