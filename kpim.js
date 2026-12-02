@@ -189,7 +189,7 @@
     var d = document.createElement('div'); d.id = 'kpim'; d.className = 'rep km'; d.hidden = true;
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'KPI Monthly Dashboard');
     d.innerHTML = '<div class="rep-in"><header class="rep-h"><h2>KPI Monthly <small>คะแนน KPI แผนก Fleet Planning รายเดือน</small></h2>' +
-      '<div class="rep-tabs"><button type="button" data-t="ov" class="on">ภาพรวม</button><button type="button" data-t="in">กรอกผลเอง</button><button type="button" data-t="set">ตั้งค่า</button></div>' +
+      '<div class="rep-tabs"><button type="button" data-t="ov" class="on">ภาพรวม</button><button type="button" data-t="in">กรอกผลเอง</button><button type="button" data-t="ex">ส่งออก</button><button type="button" data-t="set">ตั้งค่า</button></div>' +
       '<button type="button" class="rep-x" aria-label="ปิด">✕</button></header>' +
       '<div class="km-bar" id="kmBar"></div><div class="rep-b" id="kmBody"></div></div>';
     document.body.appendChild(d);
@@ -244,13 +244,18 @@
     if (!PV.loaded) { $('kmBody').innerHTML = '<p class="rep-note">กำลังโหลดข้อมูลผู้ดูแล…</p>'; return; }
     if (PV.err) { $('kmBody').innerHTML = '<div class="km-confirm"><div><b>อ่านข้อมูล KPI Monthly ไม่ได้</b><p>' + esc(PV.err) + ' · ค่าที่กรอกและงวดที่ปิดแล้วเก็บใน Sheet ของ Hub ต้องใช้รหัสผู้ดูแล</p></div><button type="button" class="btn pri" id="kmRetry">ลองอีกครั้ง</button></div>'; $('kmRetry').onclick = function () { PV.loaded = false; render(); loadPrivate().then(render); }; return; }
     if (UI.tab === 'set') { renderSet(c); return; }
-    var months = []; for (var i = 5; i >= 0; i--) months.push(mAdd(m, -i));
     Promise.all([resultOf(m, c), resultOf(mAdd(m, -1), c)]).then(function (rs) {
       if (my !== SEQ) return;
       if (UI.tab === 'in') { renderIn(c, m, rs[0], rs[1]); return; }
+      if (UI.tab === 'ex') { $('kmBody').innerHTML = '<p class="rep-note">กำลังเตรียมภาพ…</p>'; return trendOf(c, m).then(function (tr) { if (my === SEQ && UI.tab === 'ex') renderEx(c, m, rs[0], rs[1], tr); }); }
       renderOv(c, m, rs[0], rs[1], null);
-      return months.reduce(function (ch, x) { return ch.then(function (a) { return resultOf(x, c).then(function (r) { a.push({ m: x, t: r.t, closed: !!r.closed }); return a; }); }); }, Promise.resolve([])).then(function (tr) { if (my === SEQ && UI.tab === 'ov') renderOv(c, m, rs[0], rs[1], tr); });
+      return trendOf(c, m).then(function (tr) { if (my === SEQ && UI.tab === 'ov') renderOv(c, m, rs[0], rs[1], tr); });
     });
+  }
+
+  function trendOf(c, m) {
+    var months = []; for (var i = 5; i >= 0; i--) months.push(mAdd(m, -i));
+    return months.reduce(function (ch, x) { return ch.then(function (a) { return resultOf(x, c).then(function (r) { a.push({ m: x, t: r.t, gd: r.gd, closed: !!r.closed }); return a; }); }); }, Promise.resolve([]));
   }
 
   /* ---------- ภาพรวม ---------- */
@@ -344,53 +349,360 @@
     return h + '<li class="' + (mg === man.length ? 'ok' : 'warn') + '"><i></i><span>กรอกมือ</span><small>#' + man[0].no + '–' + man[man.length - 1].no + '</small><em>กรอกแล้ว ' + mg + '/' + man.length + '</em></li></ul>';
   }
 
-  /* ---------- กรอกผลเอง ---------- */
+  /* ---------- กรอกผลเอง (เดือนที่เลือก + เดือนก่อนสำหรับเทียบ) ---------- */
+  function parseIn(t) { t = String(t).replace(/[,%\s]/g, ''); if (t === '') return { e: 1 }; if (/^n\/?a$/i.test(t)) return { v: 'NA' }; if (/^-?\d*\.?\d+$/.test(t) && isFinite(+t)) return { v: +t }; return { bad: 1 }; }
   function renderIn(c, m, R, P) {
-    var closed = !!R.closed, man = (PV.kpim[m] && PV.kpim[m].man) || {}, prevMan = (PV.kpim[mAdd(m, -1)] && PV.kpim[mAdd(m, -1)].man) || {};
-    if (!UI.draft || UI.draft.m !== m) UI.draft = { m: m, v: clone(man) };
-    var D = UI.draft.v;
+    var pm = mAdd(m, -1), closed = !!R.closed, pClosed = !!P.closed;
+    var man = (PV.kpim[m] && PV.kpim[m].man) || {}, pman = (PV.kpim[pm] && PV.kpim[pm].man) || {};
+    if (!UI.draft || UI.draft.m !== m) UI.draft = { m: m, v: clone(man), p: clone(pman) };
+    var D = UI.draft.v, Dp = UI.draft.p, lv = R.live || {}, plv = P.live || {};
     var manual = c.kpis.filter(function (k) { return !k.auto; });
-    var lv = R.live || {}, autoMiss = closed ? [] : c.kpis.filter(function (k) { return k.auto && (!lv[k.no] || man[k.no] === 'NA' || typeof man[k.no] === 'number'); });
-    function row(k) {
-      var d = D[k.no], na = d === 'NA', val = typeof d === 'number' ? String(d) : '', g = na ? null : gradeOf(k, typeof d === 'number' ? d : null), pv = P.k[k.no];
-      return '<div class="km-ir"><span class="mu">' + k.no + '</span><label for="kmv' + k.no + '"><span>' + esc(k.name) + '</span><small>เกณฑ์ A ' + (k.th ? fv(k, k.th[0]) : 'รอ Baseline') + ' · ' + (k.dir > 0 ? 'สูง = ดี' : 'ต่ำ = ดี') + ' · หน่วย ' + unitTxt(k) + '</small></label>' +
-        '<input id="kmv' + k.no + '" inputmode="decimal" data-no="' + k.no + '" value="' + esc(na ? '' : val) + '" placeholder="' + (na ? 'N/A' : k.unit === '%' ? 'เช่น 95.5' : 'ตัวเลข') + '"' + (na || closed ? ' disabled' : '') + '>' +
-        '<label class="km-na"><input type="checkbox" data-na="' + k.no + '"' + (na ? ' checked' : '') + (closed ? ' disabled' : '') + '> N/A</label>' + chip(g || (na ? null : typeof d === 'number' && !k.th ? 'รอ' : null)).replace('N/A', na ? 'N/A' : '–') +
-        '<span class="r mu">' + (pv && pv.v != null ? fv(k, pv.v) : 'N/A') + '</span></div>';
+    var autoMiss = c.kpis.filter(function (k) { return k.auto && ((!closed && (!lv[k.no] || man[k.no] !== undefined)) || (!pClosed && (!plv[k.no] || pman[k.no] !== undefined))); });
+    function prevCell(k) {
+      if (pClosed || (k.auto && plv[k.no] && Dp[k.no] === undefined)) { var pv = P.k[k.no]; return '<span class="r mu" title="' + (pClosed ? 'ปิดงวดแล้ว' : 'ผลจากระบบ') + '">' + (pv && pv.v != null ? fv(k, pv.v) : 'N/A') + '</span>'; }
+      var d = Dp[k.no];
+      return '<input class="km-pv" inputmode="decimal" data-pv="' + k.no + '" value="' + esc(d === 'NA' ? 'N/A' : typeof d === 'number' ? String(d) : '') + '" placeholder="ว่าง" aria-label="ผล ' + esc(mShort(pm)) + ' ' + esc(k.name) + '">';
     }
-    var empty = manual.filter(function (k) { return D[k.no] === undefined || D[k.no] === ''; }).length;
-    var h = closed ? '<div class="km-confirm"><div><b>' + esc(mLabel(m, 1)) + ' ปิดงวดแล้ว</b><p>ต้องเปิดงวดก่อนจึงจะแก้ค่าได้ (ปุ่ม "เปิดงวดเพื่อแก้ไข" ด้านบน)</p></div></div>' : '';
-    h += '<div class="km-th"><p class="rep-note">พิมพ์ตัวเลขตามหน่วยของ KPI (% พิมพ์ 95.5 ไม่ต้องพิมพ์ %) · ยังไม่มีผลให้ติ๊ก N/A ระบบจะไม่นับและเกลี่ยน้ำหนักให้ · ช่องที่เว้นว่างนับเป็น N/A · ยังว่าง <b class="bad">' + empty + '</b> ตัว</p>' +
-      (!closed ? '<button type="button" class="btn sec" id="kmCopy">คัดลอกจาก ' + esc(mShort(mAdd(m, -1))) + '</button>' : '') + '</div>';
+    function row(k) {
+      var d = D[k.no], na = d === 'NA', val = typeof d === 'number' ? String(d) : '', g = na ? null : gradeOf(k, typeof d === 'number' ? d : null);
+      var sysNow = k.auto && lv[k.no] && d === undefined;
+      return '<div class="km-ir"><span class="mu">' + k.no + '</span><label for="kmv' + k.no + '"><span>' + esc(k.name) + '</span><small>เกณฑ์ A ' + (k.th ? fv(k, k.th[0]) : 'รอ Baseline') + ' · ' + (k.dir > 0 ? 'สูง = ดี' : 'ต่ำ = ดี') + ' · หน่วย ' + unitTxt(k) + (sysNow ? ' · ระบบมีผล ' + fv(k, lv[k.no].v) : '') + '</small></label>' +
+        '<input id="kmv' + k.no + '" inputmode="decimal" data-no="' + k.no + '" value="' + esc(na ? '' : val) + '" placeholder="' + (na ? 'N/A' : sysNow ? 'ใช้ผลจากระบบ' : k.unit === '%' ? 'เช่น 95.5' : 'ตัวเลข') + '"' + (na || closed ? ' disabled' : '') + '>' +
+        '<label class="km-na"><input type="checkbox" data-na="' + k.no + '"' + (na ? ' checked' : '') + (closed ? ' disabled' : '') + '> N/A</label>' + chip(g || (na ? null : typeof d === 'number' && !k.th ? 'รอ' : null)).replace('N/A', na ? 'N/A' : '–') +
+        prevCell(k) + '</div>';
+    }
+    var empty = manual.filter(function (k) { return D[k.no] === undefined; }).length;
+    var h = closed ? '<div class="km-confirm"><div><b>' + esc(mLabel(m, 1)) + ' ปิดงวดแล้ว</b><p>แก้ผลเดือนนี้ไม่ได้ ต้องเปิดงวดก่อน (ปุ่ม "เปิดงวดเพื่อแก้ไข" ด้านบน)' + (pClosed ? '' : ' · ยังกรอกผล ' + esc(mShort(pm)) + ' ย้อนหลังได้') + '</p></div></div>' : '';
+    h += '<div class="km-th"><p class="rep-note">พิมพ์ตัวเลขตามหน่วยของ KPI (% พิมพ์ 95.5) · ติ๊ก N/A = ไม่นับ เกลี่ยน้ำหนักให้ · เว้นว่างนับเป็น N/A · ยังว่าง <b class="bad">' + empty + '</b> ตัว<br>' +
+      'คอลัมน์ <b>' + esc(mShort(pm)) + '</b> กรอกย้อนหลังเพื่อใช้เทียบเดือนได้ (พิมพ์ N/A ได้)' + (pClosed ? ' · ' + esc(mShort(pm)) + ' ปิดงวดแล้ว แก้ไม่ได้' : '') + '</p>' +
+      (!closed ? '<button type="button" class="btn sec" id="kmCopy">คัดลอกจาก ' + esc(mShort(pm)) + '</button>' : '') + '</div>';
     var grp = null;
-    h += '<div class="km-in"><div class="km-ir km-ih"><span>#</span><span>KPI</span><span>ผลจริง</span><span>N/A</span><span>เกรด</span><span class="r">' + esc(mShort(mAdd(m, -1))) + '</span></div>';
+    var hd = '<div class="km-ir km-ih"><span>#</span><span>KPI</span><span>' + esc(mShort(m)) + '</span><span>N/A</span><span>เกรด</span><span class="r">' + esc(mShort(pm)) + '</span></div>';
+    h += '<div class="km-in">' + hd;
     manual.forEach(function (k) { if (grp !== k.dim) { grp = k.dim; h += '<div class="km-ig">' + esc(k.dim.name) + '</div>'; } h += row(k); });
     h += '</div>';
     if (autoMiss.length) {
-      h += '<h3 class="km-h3">KPI จากระบบที่ ' + esc(mShort(m)) + ' ยังไม่มีผล</h3><p class="rep-note">ค่าที่กรอกตรงนี้ใช้เฉพาะเมื่อระบบไม่มีผลของเดือนนั้น · ติ๊ก N/A เพื่อไม่นับ KPI นี้แม้ระบบจะมีผล</p><div class="km-in">';
+      h += '<h3 class="km-h3">KPI จากระบบที่ยังไม่มีผล (' + esc(mShort(m)) + ' หรือ ' + esc(mShort(pm)) + ')</h3><p class="rep-note">ค่าที่กรอกใช้เฉพาะเมื่อระบบไม่มีผลของเดือนนั้น · ติ๊ก N/A เพื่อไม่นับ KPI นี้แม้ระบบจะมีผล</p><div class="km-in">' + hd;
       autoMiss.forEach(function (k) { h += row(k); });
       h += '</div>';
     }
-    if (!closed) h += '<div class="km-save"><span class="rep-note">บันทึกลง Sheet ของ Hub (เฉพาะผู้ดูแล) · แก้ได้จนกว่าจะปิดงวด</span><button type="button" class="btn pri" id="kmSave">บันทึกผล ' + esc(mShort(m)) + '</button></div>';
+    if (!closed || !pClosed) h += '<div class="km-save"><span class="rep-note">บันทึกลง Sheet ของ Hub (เฉพาะผู้ดูแล) · บันทึกทั้ง ' + esc([!closed ? mShort(m) : null, !pClosed ? mShort(pm) : null].filter(Boolean).join(' และ ')) + '</span><button type="button" class="btn pri" id="kmSave">บันทึกผล</button></div>';
     $('kmBody').innerHTML = h;
     var body = $('kmBody');
     [].forEach.call(body.querySelectorAll('input[data-no]'), function (inp) {
       inp.oninput = function () {
-        var t = this.value.replace(/[,%\s]/g, ''), no = +this.dataset.no;
-        if (t === '') delete D[no]; else if (/^-?\d*\.?\d+$/.test(t) && isFinite(+t)) D[no] = +t;
-        this.classList.toggle('bad', t !== '' && !(/^-?\d*\.?\d+$/.test(t)));
+        var r = parseIn(this.value), no = +this.dataset.no;
+        if (r.e) delete D[no]; else if (r.v !== undefined && r.v !== 'NA') D[no] = r.v;
+        this.classList.toggle('bad', !!r.bad || r.v === 'NA');
         var k = c.kpis.filter(function (x) { return x.no === no; })[0], g = typeof D[no] === 'number' ? gradeOf(k, D[no]) : null, el = this.parentNode.querySelector('.km-g');
         if (el) el.outerHTML = chip(g).replace('N/A', '–');
       };
     });
+    [].forEach.call(body.querySelectorAll('input[data-pv]'), function (inp) {
+      inp.oninput = function () { var r = parseIn(this.value), no = +this.dataset.pv; if (r.e) delete Dp[no]; else if (r.v !== undefined) Dp[no] = r.v; this.classList.toggle('bad', !!r.bad); };
+    });
     [].forEach.call(body.querySelectorAll('input[data-na]'), function (cb) { cb.onchange = function () { var no = +this.dataset.na; if (this.checked) D[no] = 'NA'; else delete D[no]; renderIn(c, m, R, P); }; });
-    if ($('kmCopy')) $('kmCopy').onclick = function () { manual.concat(autoMiss).forEach(function (k) { if (prevMan[k.no] !== undefined) D[k.no] = prevMan[k.no]; }); renderIn(c, m, R, P); };
+    if ($('kmCopy')) $('kmCopy').onclick = function () { manual.concat(autoMiss).forEach(function (k) { if (Dp[k.no] !== undefined) D[k.no] = Dp[k.no]; }); renderIn(c, m, R, P); };
     if ($('kmSave')) $('kmSave').onclick = function () {
-      var bad = body.querySelector('input.bad'); if (bad) { APP.toast('มีช่องที่ไม่ใช่ตัวเลข: KPI #' + bad.dataset.no, true); bad.focus(); return; }
-      var clean = {};
-      Object.keys(D).forEach(function (no) { if (D[no] === 'NA' || typeof D[no] === 'number') clean[no] = D[no]; });
-      saveKpim(function (x) { if (x[m] && x[m].snap) throw new Error('เดือนนี้ปิดงวดไปแล้วจากอีกเครื่อง'); x[m] = x[m] || {}; x[m].man = clean; return x; }, 'บันทึกผล ' + mLabel(m) + ' แล้ว').then(function (ok) { if (ok !== false) { UI.draft = null; setTab('ov'); } });
+      var bad = body.querySelector('input.bad'); if (bad) { APP.toast('มีช่องที่ไม่ใช่ตัวเลข: KPI #' + (bad.dataset.no || bad.dataset.pv), true); bad.focus(); return; }
+      function cl(o) { var x = {}; Object.keys(o).forEach(function (no) { if (o[no] === 'NA' || typeof o[no] === 'number') x[no] = o[no]; }); return x; }
+      var cur = cl(D), prv = cl(Dp);
+      saveKpim(function (x) {
+        if (!closed) { if (x[m] && x[m].snap) throw new Error(mLabel(m) + ' ปิดงวดไปแล้วจากอีกเครื่อง'); x[m] = x[m] || {}; x[m].man = cur; }
+        if (!pClosed) { if (x[pm] && x[pm].snap) throw new Error(mLabel(pm) + ' ปิดงวดไปแล้วจากอีกเครื่อง'); if (Object.keys(prv).length || x[pm]) { x[pm] = x[pm] || {}; x[pm].man = prv; } }
+        return x;
+      }, 'บันทึกผลแล้ว').then(function (ok) { if (ok !== false) { UI.draft = null; delete LIVE[pm]; setTab('ov'); } });
     };
+  }
+
+  /* ---------- ส่งออก: 3 แบบภาพ (Neon / A · Clean Light / B · Navy Flat) + อินโฟกราฟิก 16:9 + PowerPoint + LINE ----------
+     ใช้ฟอนต์/โลโก้/ตัวแปลงภาพของศูนย์รายงาน (HUB_REPORT._x) · ภาพเป็น SVG 1920×1080 ฝังฟอนต์ Prompt (ไม่ใช้ html2canvas) */
+  var EXL = (function () { try { return JSON.parse(localStorage.getItem('nimex-kpim-ex')) || {}; } catch (e) { return {}; } })();
+  EXL.theme = EXL.theme || 'light'; EXL.pick = EXL.pick || { sum: 1, t1: 1, t2: 1, tr: 1, ig: 1 };
+  function exSave() { try { localStorage.setItem('nimex-kpim-ex', JSON.stringify(EXL)); } catch (e) {} }
+  var EX_LIST = [['sum', 'สรุปภาพรวม'], ['t1', 'ตาราง KPI · ส่วนงานบริหารจัดการรถกระจาย'], ['t2', 'ตาราง KPI · ส่วนงานสนับสนุนยานยนต์'], ['tr', 'แนวโน้ม + KPI ไม่ผ่าน'], ['ig', 'อินโฟกราฟิก 16:9']];
+  var TH_NAME = { neon: 'Neon', light: 'A · Clean Light', navy: 'B · Navy Flat' };
+  function X() { return (window.HUB_REPORT || {})._x; }
+  function pal(th) {
+    var o = (X() && X().themes[th]) || {};
+    return { th: th, bg: o.BGC || '#fff', panel: th === 'neon' ? 'rgba(8,24,64,.82)' : o.PANEL, stroke: th === 'neon' ? '#38c8ff' : th === 'light' ? '#d9e0eb' : '#1d3a6e', sop: th === 'neon' ? 0.55 : 1,
+      ink: o.INK || (th === 'light' ? '#0d1626' : '#ffffff'), mut: o.MUT, gold: o.YEL, title: th === 'neon' ? '#ffc20e' : o.TITLEC, bar: o.BAR0, bar1: o.BAR1, good: o.GREEN, bad: o.RED, trk: o.TRK10 || 'rgba(255,255,255,.12)', soft: o.SOFT2, cy: o.CY };
+  }
+  function xe(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function tx(x, y, s, size, w, fill, anchor, extra) { return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (w || 400) + '" fill="' + fill + '" text-anchor="' + (anchor || 'start') + '"' + (extra ? ' ' + extra : '') + '>' + xe(s) + '</text>'; }
+  function fitS(s, size, w) { s = String(s); var max = Math.floor(w / (size * 0.56)); return vlen(s) > max ? s.slice(0, cut(s, Math.max(1, max - 1))) + '…' : s; }
+  var THC = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/;
+  function vlen(s) { return String(s).replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '').length; }   /* ความยาวที่เห็น (ไม่นับสระบน/ล่าง วรรณยุกต์) */
+  function cut(s, max) { var i = 0, v = 0; while (i < s.length && (v < max || THC.test(s[i]))) { if (!THC.test(s[i])) v++; i++; } while (i < s.length && THC.test(s[i])) i++; return i; }
+  function wrapT(s, size, w, n) {
+    var max = Math.max(1, Math.floor(w / (size * 0.56))), out = [], rest = String(s);
+    while (rest.length && out.length < n) {
+      if (vlen(rest) <= max) { out.push(rest); rest = ''; break; }
+      var i = cut(rest, max), sp = rest.lastIndexOf(' ', i); if (sp > 0) i = sp;
+      out.push(rest.slice(0, i).trim()); rest = rest.slice(i).trim();
+    }
+    if (rest.length && out.length) out[out.length - 1] = out[out.length - 1].slice(0, cut(out[out.length - 1], Math.max(1, max - 1))) + '…';
+    return out;
+  }
+  function wrapS(s, size, w, n) { return wrapT(s, size, w, n); }
+  function wrapS_old(s, size, w, n) { var max = Math.floor(w / (size * 0.56)), out = [], words = String(s).split(' '), line = ''; words.forEach(function (wd) { var t = line ? line + ' ' + wd : wd; if (t.length > max && line) { out.push(line); line = wd; } else line = t; }); if (line) out.push(line); out = out.reduce(function (a, l) { while (l.length > max) { a.push(l.slice(0, max)); l = l.slice(max); } a.push(l); return a; }, []); if (out.length > n) { out = out.slice(0, n); out[n - 1] = fitS(out[n - 1] + '…', size, w); } return out; }
+  function pnl(P, x, y, w, h, r) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + (r || 18) + '" fill="' + P.panel + '" stroke="' + P.stroke + '" stroke-opacity="' + P.sop + '" stroke-width="1.5"/>'; }
+  function svgHead(P, A, W, H) {
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '"><defs><style>' + A.css + ' text{font-family:Prompt,sans-serif}</style></defs>';
+    s += '<rect width="' + W + '" height="' + H + '" fill="' + P.bg + '"/>';
+    if (P.th === 'neon') s += '<image href="' + A.bg + '" x="0" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="xMidYMid slice" opacity=".45"/><rect width="' + W + '" height="' + H + '" fill="#040b22" opacity=".62"/>';
+    return s;
+  }
+  function svgTop(P, A, W, title, sub, m, R) {
+    var s = (P.th === 'light' ? '<rect x="0" y="0" width="' + W + '" height="120" fill="#f5f7fb"/>' : '') +
+      '<rect x="40" y="20" width="128" height="80" rx="12" fill="#fff"/><image href="' + A.logo + '" x="48" y="24" width="112" height="72" preserveAspectRatio="xMidYMid meet"/>' +
+      '<rect x="196" y="28" width="6" height="64" rx="3" fill="' + P.gold + '"/>' + tx(220, 66, fitS(title, 40, W - 220 - 620), 40, 800, P.title) + tx(220, 98, fitS(sub, 20, W - 220 - 620), 20, 500, P.mut);
+    var bx = W - 40 - 560;
+    s += '<rect x="' + bx + '" y="18" width="560" height="86" rx="14" fill="' + (P.th === 'light' ? '#fff' : P.panel) + '" stroke="' + (P.th === 'light' ? '#0b2a5b' : P.gold) + '" stroke-opacity="' + (P.th === 'navy' ? 0 : 0.8) + '" stroke-width="2"/>' +
+      '<rect x="' + (bx + 14) + '" y="30" width="118" height="30" rx="15" fill="' + (P.th === 'light' ? '#0b2a5b' : P.gold) + '"/>' + tx(bx + 73, 51, 'MONTHLY', 16, 800, P.th === 'light' ? '#fff' : '#040b22', 'middle') +
+      tx(bx + 546, 56, mLabel(m, 1), 28, 800, P.ink, 'end') + tx(bx + 14, 92, 'เทียบ ' + mLabel(mAdd(m, -1), 1), 18, 500, P.mut) + tx(bx + 546, 92, R.closed ? 'ปิดงวดแล้ว ' + R.closed : 'ยังไม่ปิดงวด', 18, 600, R.closed ? P.gold : P.mut, 'end');
+    return s + '<rect x="0" y="120" width="' + W + '" height="4" fill="' + P.gold + '"/>';
+  }
+  function svgFoot(P, W, H, note) { return tx(40, H - 22, fitS(note, 16, W - 420), 16, 400, P.mut) + tx(W - 40, H - 22, 'Fleet Planning', 28, 800, P.gold, 'end', 'font-style="italic"'); }
+  function gchip(x, y, g, size) { size = size || 30; var c = GC[g] || '#8a96a8'; return '<rect x="' + x + '" y="' + (y - size * 0.8) + '" width="' + size * 1.15 + '" height="' + size + '" rx="' + size * 0.22 + '" fill="' + c + '"/>' + tx(x + size * 0.575, y - size * 0.1, g || '–', size * 0.62, 800, '#fff', 'middle'); }
+  function dlt(P, d, dec, unit) { if (d == null) return { t: 'ไม่มีเดือนก่อน', c: P.mut }; if (Math.abs(d) < 1e-9) return { t: 'ทรงตัว', c: P.mut }; return { t: (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(dec == null ? 2 : dec) + (unit || ''), c: d > 0 ? P.good : P.bad }; }
+  function ring(P, cx, cy, r, v, sw) { var C = 2 * Math.PI * r; return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + P.trk + '" stroke-width="' + sw + '"/>' + (v != null ? '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + P.gold + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-dasharray="' + (v / 4 * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"/>' : ''); }
+  function dimsOf(c) { return c.groups.filter(function (g) { return g.kpis; }); }
+  function unitsOf(c) { var o = []; c.tree.forEach(function (s) { s.kids.forEach(function (u) { o.push(u); }); }); return o; }
+  function cnts(c, R) { var n = { A: 0, B: 0, C: 0, D: 0, F: 0 }, a = 0, m = 0, na = 0, e = 0; c.kpis.forEach(function (k) { var x = R.k[k.no]; if (!x) return; if (x.g) n[x.g]++; if (x.s === 'a') a++; else if (x.s === 'e') { a++; e++; } else if (x.s === 'm') m++; else na++; }); n.have = n.A + n.B + n.C + n.D + n.F; n.auto = a; n.man = m; n.na = na; n.est = e; return n; }
+  function worst(c, R, n) { return c.kpis.filter(function (k) { var x = R.k[k.no]; return x && x.g && (x.g === 'F' || x.g === 'D'); }).sort(function (a, b) { var ga = R.k[a.no].p, gb = R.k[b.no].p; return ga - gb || R.k[b.no].ew - R.k[a.no].ew; }).slice(0, n); }
+  var NOTE = 'คะแนน A=4 B=3 C=2 D=1 F=0 · N/A ไม่นับ เกลี่ยน้ำหนักทีละชั้น ด้าน → หน่วยงาน → ส่วนงาน · KPI Fleet Planning v3';
+
+  function svgSum(P, A, c, m, R, Pp) {
+    var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · แผนก Fleet Planning', 'สรุปภาพรวม', m, R), n = cnts(c, R);
+    var t = R.t, d = dlt(P, t != null && Pp.t != null ? t - Pp.t : null);
+    s += pnl(P, 40, 150, 700, 470) + ring(P, 210, 330, 120, t, 26) + tx(210, 335, t == null ? 'N/A' : t.toFixed(2), 64, 800, P.ink, 'middle') + tx(210, 375, 'เต็ม 4', 22, 500, P.mut, 'middle');
+    s += tx(370, 215, 'คะแนนรวมแผนก', 24, 600, P.mut) + (R.gd ? gchip(370, 300, R.gd, 70) : '') + tx(R.gd ? 470 : 370, 290, t == null ? 'N/A' : Math.round(t / 4 * 100) + '%', 64, 800, P.ink) +
+      tx(370, 350, d.t + ' จาก ' + mShort(mAdd(m, -1)), 26, 700, d.c) + tx(370, 392, 'เป้าหมาย ' + c.target.toFixed(2) + (t != null ? (t >= c.target ? ' · ถึงเป้า' : ' · ต่ำกว่าเป้า ' + (c.target - t).toFixed(2)) : ''), 22, 500, t != null && t < c.target ? P.bad : P.mut) +
+      tx(80, 520, 'KPI ที่มีผล ' + n.have + '/' + c.kpis.length + ' · ระบบ ' + n.auto + (n.est ? ' (ประมาณการ ' + n.est + ')' : '') + ' · กรอกมือ ' + n.man + ' · N/A ' + n.na, 22, 500, P.ink);
+    var gx = 80, gw = 620; 'ABCDF'.split('').forEach(function (g) { if (!n[g]) return; var w = n[g] / Math.max(1, n.have) * gw; s += '<rect x="' + gx + '" y="548" width="' + w + '" height="40" fill="' + GC[g] + '"/>' + (w > 50 ? tx(gx + w / 2, 576, g + ' ' + n[g], 20, 700, '#fff', 'middle') : ''); gx += w; });
+    unitsOf(c).forEach(function (u, i) {
+      var x = 770 + (i % 2) * 565, y = 150 + Math.floor(i / 2) * 240, v = R.g[u.id], pv = Pp.g[u.id], dd = dlt(P, v != null && pv != null ? v - pv : null), ks = c.kpis.filter(function (k) { return k.unitG === u; }), hv = ks.filter(function (k) { return R.k[k.no] && R.k[k.no].g; }).length;
+      s += pnl(P, x, y, 545, 220) + tx(x + 28, y + 42, u.sec.name, 18, 600, P.gold) + tx(x + 28, y + 80, fitS(u.name, 26, 490), 26, 700, P.ink) +
+        tx(x + 28, y + 150, v == null ? 'N/A' : v.toFixed(2), 56, 800, P.ink) + tx(x + 175, y + 150, '/ 4' + (v != null ? ' · ' + Math.round(v / 4 * 100) + '%' : ''), 22, 500, P.mut) + tx(x + 517, y + 150, dd.t, 22, 700, dd.c, 'end') +
+        '<rect x="' + (x + 28) + '" y="' + (y + 168) + '" width="489" height="10" rx="5" fill="' + P.trk + '"/>' + (v != null ? '<rect x="' + (x + 28) + '" y="' + (y + 168) + '" width="' + (489 * v / 4) + '" height="10" rx="5" fill="' + P.bar + '"/>' : '') +
+        tx(x + 28, y + 205, 'มีผล ' + hv + '/' + ks.length + ' KPI · น้ำหนักในแผนก ' + Math.round(u.sec.w * u.w * 100) + '%', 18, 400, P.mut);
+    });
+    s += tx(40, 668, c.groups.filter(function (g) { return g.kpis; }).length + ' ด้าน', 26, 700, P.ink);
+    dimsOf(c).forEach(function (dm, i) {
+      var cols = 6, w = (W - 80 - (cols - 1) * 14) / cols, x = 40 + (i % cols) * (w + 14), y = 690 + Math.floor(i / cols) * 156, v = R.g[dm.id];
+      var bg = v == null ? P.trk : v >= 3.5 ? '#123f8c' : v >= 2.5 ? '#6e93d6' : v >= 1.5 ? '#d4a72c' : '#b8334a', fg = v == null ? P.mut : '#fff';
+      s += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="142" rx="16" fill="' + bg + '"/>';
+      var nm = dm.name.replace(/^ด้าน/, ''), fz = vlen(nm) * 22 * 0.56 > w - 36 ? 19 : 22;
+      wrapS(nm, fz, w - 36, 2).forEach(function (l, j) { s += tx(x + 18, y + 38 + j * 28, l, fz, 600, fg); });
+      s += tx(x + 18, y + 124, v == null ? 'N/A' : v.toFixed(2), 40, 800, fg) + tx(x + w - 18, y + 124, fitS(dm.unit.name.replace('หน่วยงาน', ''), 15, w - 130), 15, 500, fg, 'end', 'opacity=".85"');
+    });
+    return s + svgFoot(P, W, H, NOTE) + '</svg>';
+  }
+  function svgTable(P, A, c, m, R, Pp, sec) {
+    var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · ' + sec.name, 'ตาราง KPI · คะแนนส่วนงาน ' + f2(R.g[sec.id]) + ' / 4', m, R);
+    var rows = []; sec.kids.forEach(function (u) { u.kids.forEach(function (d) { rows.push({ d: d }); d.kpis.forEach(function (k) { rows.push({ k: k }); }); }); });
+    var y0 = 150, rh = Math.min(40, (H - 70 - y0 - 46) / rows.length), cols = [[56, '#', 'start'], [110, 'KPI', 'start'], [1010, 'ผล', 'end'], [1180, 'เกณฑ์ A', 'end'], [1260, 'เกรด', 'start'], [1500, 'เทียบ ' + mShort(mAdd(m, -1)), 'end'], [1540, 'แหล่งข้อมูล', 'start'], [1864, 'น้ำหนัก', 'end']];
+    if (P.th === 'neon') s += '<rect x="40" y="' + y0 + '" width="' + (W - 80) + '" height="' + (H - 70 - y0) + '" rx="12" fill="#040b22" fill-opacity=".72"/>';
+    s += '<rect x="40" y="' + y0 + '" width="' + (W - 80) + '" height="46" rx="10" fill="' + (P.th === 'light' ? '#0b2a5b' : P.gold) + '"/>';
+    cols.forEach(function (cl) { s += tx(cl[0], y0 + 31, cl[1], 19, 700, P.th === 'light' ? '#fff' : '#040b22', cl[2]); });
+    var fs = Math.min(20, rh * 0.56), y = y0 + 46;
+    rows.forEach(function (r, i) {
+      if (r.d) { s += '<rect x="40" y="' + y + '" width="' + (W - 80) + '" height="' + rh + '" fill="' + P.trk + '"/>' + tx(56, y + rh * 0.68, r.d.name + ' · ' + r.d.unit.name + ' · คะแนนด้าน ' + f2(R.g[r.d.id]), fs, 700, P.ink); y += rh; return; }
+      var k = r.k, x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v), src = x.s === 'a' || x.s === 'e' ? (SYS_NAME[x.sys] || SYS_NAME[(k.src[0] || {}).sys] || 'ระบบ') + (x.s === 'e' ? ' · ประมาณการ' : '') : x.s === 'm' ? 'กรอกมือ' : 'N/A';
+      var yy = y + rh * 0.68, col = x.g ? P.ink : P.mut;
+      s += '<line x1="40" x2="' + (W - 40) + '" y1="' + (y + rh) + '" y2="' + (y + rh) + '" stroke="' + P.trk + '"/>' +
+        tx(56, yy, k.no, fs, 500, P.mut) + tx(110, yy, fitS(k.name, fs, 860), fs, 500, col) + tx(1010, yy, fv(k, x.v), fs, 700, col, 'end') + tx(1180, yy, k.th ? fv(k, k.th[0]) : 'รอ', fs, 400, P.mut, 'end') +
+        (x.g ? '<rect x="1260" y="' + (y + rh * 0.14) + '" width="' + rh * 1.1 + '" height="' + rh * 0.72 + '" rx="6" fill="' + GC[x.g] + '"/>' + tx(1260 + rh * 0.55, yy, x.g, fs, 800, '#fff', 'middle') : tx(1260, yy, 'N/A', fs, 500, P.mut)) +
+        tx(1500, yy, dt.t, fs, 600, dt.c === 'up' ? P.good : dt.c === 'dn' ? P.bad : P.mut, 'end') + tx(1540, yy, fitS(src, fs * 0.85, 270), fs * 0.85, 400, P.mut) + tx(1864, yy, x.g ? (x.ew * 100).toFixed(1) + '%' : '–', fs, 400, P.mut, 'end');
+      y += rh;
+    });
+    return s + svgFoot(P, W, H, NOTE + ' · น้ำหนัก = น้ำหนักจริงในแผนกหลังตัด N/A') + '</svg>';
+  }
+  function trendChart(P, x, y, w, h, c, tr, fs) {
+    fs = fs || 20; var x0 = x + 60, x1 = x + w - 30, yb = y + h - 50, yt = y + 20, Y = function (v) { return yb - Math.max(0, Math.min(4, v)) / 4 * (yb - yt); }, s = '';
+    [0, 1, 2, 3, 4].forEach(function (g) { s += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="' + P.trk + '"/>' + tx(x0 - 14, Y(g) + 6, g, fs * 0.8, 500, P.mut, 'end'); });
+    s += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(c.target) + '" y2="' + Y(c.target) + '" stroke="' + P.gold + '" stroke-width="2.5" stroke-dasharray="10 8"/>' + tx(x0 + 8, Y(c.target) - 10, 'เป้าหมาย ' + c.target.toFixed(2), fs * 0.8, 600, P.gold);
+    var pts = tr.map(function (p, i) { return { x: x0 + 30 + i * (x1 - x0 - 60) / Math.max(1, tr.length - 1), p: p }; });
+    var line = pts.filter(function (q) { return q.p.t != null; }).map(function (q) { return q.x.toFixed(1) + ',' + Y(q.p.t).toFixed(1); }).join(' ');
+    if (line) s += '<polyline points="' + line + '" fill="none" stroke="' + P.bar + '" stroke-width="5"/>';
+    pts.forEach(function (q) {
+      s += tx(q.x, yb + 36, mShort(q.p.m), fs * 0.85, 500, P.mut, 'middle');
+      if (q.p.t == null) return;
+      s += '<circle cx="' + q.x + '" cy="' + Y(q.p.t) + '" r="9" fill="' + (q.p.closed ? P.bar : P.bg) + '" stroke="' + P.bar + '" stroke-width="4"/>' + tx(q.x, Y(q.p.t) - 20, q.p.t.toFixed(2), fs, 700, P.ink, 'middle');
+    });
+    return s;
+  }
+  function svgTrend(P, A, c, m, R, Pp, tr) {
+    var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · แนวโน้มและ KPI ที่ไม่ผ่าน', 'คะแนนแผนก 6 เดือน · KPI เกรด F และ D', m, R);
+    s += pnl(P, 40, 150, 900, 830) + tx(72, 200, 'คะแนนแผนกรายเดือน', 28, 700, P.ink) + tx(72, 234, 'จุดทึบ = ปิดงวดแล้ว · จุดโปร่ง = ยังไม่ปิดงวด', 18, 400, P.mut) + trendChart(P, 50, 260, 880, 680, c, tr, 22);
+    var bad = c.kpis.filter(function (k) { var x = R.k[k.no]; return x && (x.g === 'F' || x.g === 'D'); }).sort(function (a, b) { return R.k[a.no].p - R.k[b.no].p || a.no - b.no; });
+    s += pnl(P, 970, 150, 910, 830) + tx(1002, 200, 'KPI ที่ไม่ผ่าน (F) และเกือบไม่ผ่าน (D) · ' + bad.length + ' ตัว', 28, 700, P.ink);
+    var rh = Math.min(64, 740 / Math.max(1, bad.length)), y = 230;
+    if (!bad.length) s += tx(1002, 280, 'ไม่มี KPI เกรด D หรือ F ในเดือนนี้', 24, 500, P.mut);
+    bad.forEach(function (k) {
+      var x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v), fz = Math.min(22, rh * 0.36);
+      s += gchip(1002, y + rh * 0.62, x.g, Math.min(40, rh * 0.62)) + tx(1062, y + rh * 0.45, fitS(k.no + '  ' + k.name, fz, 560), fz, 600, P.ink) + tx(1062, y + rh * 0.45 + fz * 1.2, fitS(k.dim.name, fz * 0.8, 560), fz * 0.8, 400, P.mut) +
+        tx(1740, y + rh * 0.5, fv(k, x.v), fz * 1.1, 800, P.ink, 'end') + tx(1740, y + rh * 0.5 + fz * 1.2, 'เกณฑ์ A ' + (k.th ? fv(k, k.th[0]) : 'รอ'), fz * 0.75, 400, P.mut, 'end') +
+        tx(1860, y + rh * 0.5, dt.t, fz * 0.85, 700, dt.c === 'up' ? P.good : dt.c === 'dn' ? P.bad : P.mut, 'end') + '<line x1="1002" x2="1860" y1="' + (y + rh) + '" y2="' + (y + rh) + '" stroke="' + P.trk + '"/>';
+      y += rh;
+    });
+    return s + svgFoot(P, W, H, NOTE) + '</svg>';
+  }
+  /* อินโฟกราฟิก 16:9 ตามสกิล: แถบหัว 120 → การ์ด KPI → กราฟ 2×2 → หมายเหตุสูตร */
+  function svgInfo(P, A, c, m, R, Pp, tr) {
+    var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI แผนก Fleet Planning', 'อินโฟกราฟิกประจำเดือน', m, R), n = cnts(c, R);
+    var cards = [
+      { l: 'คะแนนรวมแผนก', v: f2(R.t), u: '/ 4', g: R.gd, d: dlt(P, R.t != null && Pp.t != null ? R.t - Pp.t : null) },
+      { l: c.tree[0].name, v: f2(R.g[c.tree[0].id]), u: '/ 4', d: dlt(P, R.g[c.tree[0].id] != null && Pp.g[c.tree[0].id] != null ? R.g[c.tree[0].id] - Pp.g[c.tree[0].id] : null) },
+      { l: c.tree[1].name, v: f2(R.g[c.tree[1].id]), u: '/ 4', d: dlt(P, R.g[c.tree[1].id] != null && Pp.g[c.tree[1].id] != null ? R.g[c.tree[1].id] - Pp.g[c.tree[1].id] : null) },
+      { l: 'KPI ที่มีผล', v: String(n.have), u: '/ ' + c.kpis.length, sub: 'ระบบ ' + n.auto + ' · กรอกมือ ' + n.man + ' · N/A ' + n.na },
+      { l: 'ไม่ผ่านเกณฑ์ (F)', v: String(n.F), u: 'ตัว', sub: 'เกือบไม่ผ่าน (D) ' + n.D + ' ตัว', bad: n.F > 0 }];
+    var cw = (W - 80 - 4 * 16) / 5;
+    cards.forEach(function (cd, i) {
+      var x = 40 + i * (cw + 16), y = 144;
+      s += pnl(P, x, y, cw, 176) + '<rect x="' + x + '" y="' + y + '" width="' + cw + '" height="6" rx="3" fill="' + P.gold + '"/>' + tx(x + 22, y + 42, fitS(cd.l, 19, cw - 44), 19, 600, P.mut) +
+        tx(x + 22, y + 112, cd.v, 54, 800, cd.bad ? P.bad : P.ink) + tx(x + 30 + cd.v.length * 32, y + 112, cd.u, 22, 500, P.mut) + (cd.g ? gchip(x + cw - 78, y + 112, cd.g, 56) : '') +
+        (cd.d ? tx(x + 22, y + 152, cd.d.t + ' จาก ' + mShort(mAdd(m, -1)), 20, 700, cd.d.c) : tx(x + 22, y + 152, fitS(cd.sub, 18, cw - 44), 18, 500, P.mut));
+    });
+    var gx = [40, 972], gy = [340, 668], gw = 908, gh = 312;
+    /* (1) คะแนนรายหน่วยงาน */
+    s += pnl(P, gx[0], gy[0], gw, gh) + tx(gx[0] + 26, gy[0] + 40, 'คะแนนรายหน่วยงาน (เต็ม 4)', 24, 700, P.ink);
+    unitsOf(c).forEach(function (u, i) {
+      var y = gy[0] + 80 + i * 56, v = R.g[u.id], pv = Pp.g[u.id], bw = 400, dd = dlt(P, v != null && pv != null ? v - pv : null);
+      s += tx(gx[0] + 26, y + 22, fitS(u.name.replace('หน่วยงาน', ''), 19, 300), 19, 500, P.ink) + '<rect x="' + (gx[0] + 330) + '" y="' + (y + 2) + '" width="' + bw + '" height="28" rx="6" fill="' + P.trk + '"/>' +
+        (v != null ? '<rect x="' + (gx[0] + 330) + '" y="' + (y + 2) + '" width="' + bw * v / 4 + '" height="28" rx="6" fill="' + P.bar + '"/>' : '') + tx(gx[0] + 330 + bw + 14, y + 24, v == null ? 'N/A' : v.toFixed(2), 20, 800, P.ink) +
+        tx(gx[0] + gw - 22, y + 24, dd.t === 'ไม่มีเดือนก่อน' ? '' : dd.t, 17, 700, dd.c, 'end');
+    });
+    s += '<line x1="' + (gx[0] + 330 + 400 * c.target / 4) + '" x2="' + (gx[0] + 330 + 400 * c.target / 4) + '" y1="' + (gy[0] + 72) + '" y2="' + (gy[0] + 300) + '" stroke="' + P.gold + '" stroke-width="2" stroke-dasharray="6 5"/>';
+    /* (2) 11 ด้าน */
+    s += pnl(P, gx[1], gy[0], gw, gh) + tx(gx[1] + 26, gy[0] + 40, '11 ด้าน (เต็ม 4) · เส้นประ = เป้าหมาย ' + c.target.toFixed(2), 24, 700, P.ink);
+    var ds = dimsOf(c), bw2 = (gw - 60) / ds.length;
+    ds.forEach(function (dm, i) {
+      var v = R.g[dm.id], x = gx[1] + 30 + i * bw2, hb = 170, yb = gy[0] + 250, bh = v == null ? 0 : hb * v / 4, col = v == null ? P.trk : v >= 3.5 ? '#123f8c' : v >= 2.5 ? '#6e93d6' : v >= 1.5 ? '#d4a72c' : '#b8334a';
+      s += '<rect x="' + (x + 8) + '" y="' + (yb - hb) + '" width="' + (bw2 - 16) + '" height="' + hb + '" rx="6" fill="' + P.trk + '"/>' + (bh ? '<rect x="' + (x + 8) + '" y="' + (yb - bh) + '" width="' + (bw2 - 16) + '" height="' + bh + '" rx="6" fill="' + col + '"/>' : '') +
+        tx(x + bw2 / 2, yb - bh - 8, v == null ? 'N/A' : v.toFixed(1), 16, 700, P.ink, 'middle');
+      wrapS(dm.name.replace(/^ด้าน/, ''), 13, bw2 - 4, 2).forEach(function (l, j) { s += tx(x + bw2 / 2, yb + 22 + j * 16, l, 13, 500, P.mut, 'middle'); });
+    });
+    s += '<line x1="' + (gx[1] + 30) + '" x2="' + (gx[1] + gw - 30) + '" y1="' + (gy[0] + 250 - 170 * c.target / 4) + '" y2="' + (gy[0] + 250 - 170 * c.target / 4) + '" stroke="' + P.gold + '" stroke-width="2" stroke-dasharray="6 5"/>';
+    /* (3) สัดส่วนเกรด + แย่สุด 3 */
+    s += pnl(P, gx[0], gy[1], gw, gh) + tx(gx[0] + 26, gy[1] + 40, 'สัดส่วนเกรด KPI ที่มีผล · แย่สุด 3 อันดับ', 24, 700, P.ink);
+    var cx = gx[0] + 160, cy = gy[1] + 160, rr = 84, a0 = -Math.PI / 2;
+    'ABCDF'.split('').forEach(function (g) {
+      if (!n[g]) return; var a1 = a0 + n[g] / Math.max(1, n.have) * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0;
+      if (n[g] === n.have) s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rr + '" fill="none" stroke="' + GC[g] + '" stroke-width="36"/>';
+      else s += '<path d="M' + (cx + rr * Math.cos(a0)).toFixed(1) + ' ' + (cy + rr * Math.sin(a0)).toFixed(1) + ' A' + rr + ' ' + rr + ' 0 ' + big + ' 1 ' + (cx + rr * Math.cos(a1)).toFixed(1) + ' ' + (cy + rr * Math.sin(a1)).toFixed(1) + '" fill="none" stroke="' + GC[g] + '" stroke-width="36"/>';
+      a0 = a1;
+    });
+    s += tx(cx, cy + 4, n.have, 40, 800, P.ink, 'middle') + tx(cx, cy + 32, 'KPI', 18, 500, P.mut, 'middle');
+    'ABCDF'.split('').forEach(function (g, i) { s += '<rect x="' + (gx[0] + 30 + i * 58) + '" y="' + (gy[1] + 284) + '" width="14" height="14" rx="3" fill="' + GC[g] + '"/>' + tx(gx[0] + 50 + i * 58, gy[1] + 297, g + ' ' + n[g], 15, 600, P.ink); });
+    var wk = worst(c, R, 3);
+    if (!wk.length) s += tx(gx[0] + 330, gy[1] + 120, 'ไม่มี KPI เกรด D หรือ F', 22, 500, P.mut);
+    wk.forEach(function (k, i) {
+      var x = R.k[k.no], y = gy[1] + 82 + i * 76;
+      s += gchip(gx[0] + 330, y + 40, x.g, 44) + tx(gx[0] + 392, y + 22, fitS(k.no + '  ' + k.name, 19, 480), 19, 600, P.ink) + tx(gx[0] + 392, y + 50, fv(k, x.v) + ' · เกณฑ์ A ' + (k.th ? fv(k, k.th[0]) : 'รอ'), 17, 500, P.mut);
+    });
+    /* (4) แนวโน้ม */
+    s += pnl(P, gx[1], gy[1], gw, gh) + tx(gx[1] + 26, gy[1] + 40, 'คะแนนแผนก 6 เดือน (แกน 0–4)', 24, 700, P.ink) + trendChart(P, gx[1], gy[1] + 46, gw, gh - 52, c, tr, 17);
+    return s + svgFoot(P, W, H, NOTE + ' · ผลต่าง: เขียว = ดีขึ้น แดง = แย่ลง') + '</svg>';
+  }
+  function slidesOf(th, A, c, m, R, Pp, tr, pick) {
+    var P = pal(th), o = [];
+    if (pick.sum) o.push({ id: 'sum', t: 'สรุปภาพรวม', svg: svgSum(P, A, c, m, R, Pp) });
+    if (pick.t1) o.push({ id: 't1', t: 'ตาราง KPI 1', svg: svgTable(P, A, c, m, R, Pp, c.tree[0]), sec: c.tree[0] });
+    if (pick.t2) o.push({ id: 't2', t: 'ตาราง KPI 2', svg: svgTable(P, A, c, m, R, Pp, c.tree[1]), sec: c.tree[1] });
+    if (pick.tr) o.push({ id: 'tr', t: 'แนวโน้ม', svg: svgTrend(P, A, c, m, R, Pp, tr) });
+    if (pick.ig) o.push({ id: 'ig', t: 'อินโฟกราฟิก', svg: svgInfo(P, A, c, m, R, Pp, tr) });
+    return o;
+  }
+  function lineText(c, m, R, Pp) {
+    var n = cnts(c, R), d = R.t != null && Pp.t != null ? R.t - Pp.t : null, L = [];
+    L.push('📊 KPI แผนก Fleet Planning · ' + mLabel(m, 1) + (R.closed ? ' (ปิดงวดแล้ว)' : ' (ยังไม่ปิดงวด)'));
+    L.push('🏁 คะแนนรวม ' + f2(R.t) + '/4' + (R.gd ? ' เกรด ' + R.gd : '') + (d == null ? '' : ' ' + (d >= 0 ? '🟢▲' : '🔴▼') + Math.abs(d).toFixed(2) + ' จาก ' + mShort(mAdd(m, -1))) + ' · เป้า ' + c.target.toFixed(2));
+    unitsOf(c).forEach(function (u) { L.push('▸ ' + u.name + ' ' + f2(R.g[u.id])); });
+    L.push('✅ มีผล ' + n.have + '/' + c.kpis.length + ' · A ' + n.A + ' · B ' + n.B + ' · C ' + n.C + ' · D ' + n.D + ' · F ' + n.F);
+    var wk = worst(c, R, 5); if (wk.length) { L.push('⚠️ ต้องเร่งแก้'); wk.forEach(function (k) { var x = R.k[k.no]; L.push((x.g === 'F' ? '🔴 ' : '🟠 ') + k.no + ' ' + k.name + ' ' + fv(k, x.v) + ' (เกณฑ์ A ' + (k.th ? fv(k, k.th[0]) : 'รอ') + ')'); }); }
+    return L.join('\n');
+  }
+  function tagOf(m) { return m.replace('-', ''); }
+  function renderEx(c, m, R, Pp, tr) {
+    var h = '<div class="km-th"><div><h3 class="km-h3">ส่งออก ' + esc(mLabel(m, 1)) + '</h3><p class="rep-note">ภาพ 1920×1080 ฝังฟอนต์ Prompt · ' + (R.closed ? 'ใช้ตัวเลขที่ปิดงวดแล้ว' : 'ยังไม่ปิดงวด ตัวเลขอาจเปลี่ยนถ้ามีข้อมูลเพิ่ม') + '</p></div>' +
+      '<div class="seg" role="group" aria-label="แบบภาพ">' + ['neon', 'light', 'navy'].map(function (t) { return '<button type="button" data-th="' + t + '"' + (EXL.theme === t ? ' class="on"' : '') + '>' + TH_NAME[t] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="km-exl">' + EX_LIST.map(function (x) { return '<label><input type="checkbox" data-pk="' + x[0] + '"' + (EXL.pick[x[0]] ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '</div>' +
+      '<div class="km-save" style="justify-content:flex-start"><button type="button" class="btn pri" id="kmPng">ดาวน์โหลดภาพ PNG</button><button type="button" class="btn pri" id="kmPptx">PowerPoint</button><button type="button" class="btn sec" id="kmIg">อินโฟกราฟิก 16:9 (3840×2160)</button><button type="button" class="btn sec" id="kmLine">คัดลอกข้อความ LINE</button></div>' +
+      '<div class="km-prev" id="kmPrev"><p class="rep-note">กำลังสร้างภาพตัวอย่าง…</p></div>';
+    $('kmBody').innerHTML = h;
+    var body = $('kmBody');
+    [].forEach.call(body.querySelectorAll('[data-th]'), function (b) { b.onclick = function () { EXL.theme = b.dataset.th; exSave(); renderEx(c, m, R, Pp, tr); }; });
+    [].forEach.call(body.querySelectorAll('[data-pk]'), function (b) { b.onchange = function () { EXL.pick[b.dataset.pk] = b.checked ? 1 : 0; exSave(); preview(); }; });
+    if (!X()) { $('kmPrev').innerHTML = '<p class="rep-note bad">ยังโหลดศูนย์รายงานไม่เสร็จ ลองเปิดแท็บนี้ใหม่</p>'; return; }
+    var urls = [];
+    function slides() { return X().assets().then(function (A) { return { A: A, S: slidesOf(EXL.theme, A, c, m, R, Pp, tr, EXL.pick) }; }); }
+    function preview() {
+      urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = [];
+      slides().then(function (o) {
+        if (!o.S.length) { $('kmPrev').innerHTML = '<p class="rep-note">เลือกอย่างน้อย 1 หัวข้อ</p>'; return; }
+        $('kmPrev').innerHTML = o.S.map(function (x) { var u = URL.createObjectURL(new Blob([x.svg], { type: 'image/svg+xml' })); urls.push(u); return '<figure><img src="' + u + '" alt="' + esc(x.t) + '" loading="lazy"><figcaption>' + esc(x.t) + '</figcaption></figure>'; }).join('');
+      }).catch(function (e) { $('kmPrev').innerHTML = '<p class="rep-note bad">สร้างภาพไม่สำเร็จ: ' + esc(e.message) + '</p>'; });
+    }
+    preview();
+    function busy(b, on) { b.disabled = on; b.classList.toggle('busy', on); }
+    var base = 'NIMEX_KPI_Monthly_' + tagOf(m) + '_' + (EXL.theme === 'neon' ? 'Neon' : EXL.theme === 'light' ? 'Light' : 'Navy');
+    $('kmPng').onclick = function () {
+      var b = this; busy(b, true);
+      slides().then(function (o) {
+        if (!o.S.length) throw new Error('เลือกอย่างน้อย 1 หัวข้อ');
+        return Promise.all(o.S.map(function (x) { return X().svgToPng(x.svg, 2); })).then(function (bl) {
+          if (bl.length === 1) { X().saveBlob(bl[0], base + '_' + o.S[0].id + '.png'); return; }
+          return (window.JSZip ? Promise.resolve() : X().loadLib(X().CDN.zip)).then(function () { var z = new window.JSZip(); bl.forEach(function (b2, i) { z.file((i + 1) + '_' + o.S[i].id + '.png', b2); }); return z.generateAsync({ type: 'blob' }); }).then(function (zb) { X().saveBlob(zb, base + '.zip'); });
+        });
+      }).then(function () { APP.toast('ดาวน์โหลดภาพแล้ว'); }).catch(function (e) { APP.toast(e.message || 'สร้างภาพไม่สำเร็จ', true); }).then(function () { busy(b, false); });
+    };
+    $('kmIg').onclick = function () {
+      var b = this; busy(b, true);
+      X().assets().then(function (A) { return X().svgToPng(svgInfo(pal(EXL.theme), A, c, m, R, Pp, tr), 2); }).then(function (bl) { X().saveBlob(bl, base + '_infographic.png'); APP.toast('ดาวน์โหลดอินโฟกราฟิกแล้ว'); })
+        .catch(function (e) { APP.toast(e.message || 'สร้างภาพไม่สำเร็จ', true); }).then(function () { busy(b, false); });
+    };
+    $('kmPptx').onclick = function () {
+      var b = this; busy(b, true);
+      (window.PptxGenJS ? Promise.resolve() : X().loadLib(X().CDN.pptx)).then(slides).then(function (o) { return X().smallLogo(o.A).then(function () { return o; }); }).then(function (o) {
+        if (!o.S.length) throw new Error('เลือกอย่างน้อย 1 หัวข้อ');
+        return Promise.all(o.S.map(function (x) { return x.sec && EXL.theme !== 'neon' ? null : X().svgToPng(x.svg, 1.5).then(blobUrl); })).then(function (imgs) {
+          var Pp2 = new window.PptxGenJS(); Pp2.layout = 'LAYOUT_WIDE'; Pp2.title = 'KPI Monthly ' + mLabel(m, 1);
+          o.S.forEach(function (x, i) { var sl = Pp2.addSlide(); if (imgs[i]) sl.addImage({ data: imgs[i], x: 0, y: 0, w: 13.333, h: 7.5 }); else pptTable(sl, pal(EXL.theme), o.A, c, m, R, Pp, x.sec); });
+          return Pp2.write({ outputType: 'blob', compression: true });
+        });
+      }).then(function (bl) { X().saveBlob(bl, base + '.pptx'); APP.toast('ดาวน์โหลด PowerPoint แล้ว'); }).catch(function (e) { APP.toast(e.message || 'สร้าง PowerPoint ไม่สำเร็จ', true); }).then(function () { busy(b, false); });
+    };
+    $('kmLine').onclick = function () {
+      var t = lineText(c, m, R, Pp);
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { APP.toast('คัดลอกข้อความแล้ว'); }).catch(function () { window.prompt('คัดลอกข้อความนี้', t); });
+    };
+  }
+  function blobUrl(b) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsDataURL(b); }); }
+  /* ตาราง KPI ใน PowerPoint แบบ A/B = ตารางจริง แก้ไขได้ (ฟอนต์ DB Heavent เหมือนศูนย์รายงาน) */
+  function pptTable(sl, P, A, c, m, R, Pp, sec) {
+    var hex = function (x) { return String(x).replace('#', '').slice(0, 6); }, F = 'DB Heavent', bg = P.th === 'light' ? 'FFFFFF' : '0A1A3A', ink = P.th === 'light' ? '0D1626' : 'FFFFFF', mut = P.th === 'light' ? '6B7A90' : '9FB0CC';
+    sl.background = { color: bg };
+    sl.addImage({ data: A.logoS || A.logo, x: 0.3, y: 0.15, w: 0.95, h: 0.6 });
+    sl.addText('KPI Monthly · ' + sec.name, { x: 1.45, y: 0.12, w: 7.6, h: 0.5, fontFace: F, fontSize: 26, bold: true, color: hex(P.title) });
+    sl.addText('คะแนนส่วนงาน ' + f2(R.g[sec.id]) + ' / 4 · ' + mLabel(m, 1) + (R.closed ? ' · ปิดงวดแล้ว' : ' · ยังไม่ปิดงวด'), { x: 1.45, y: 0.55, w: 9, h: 0.35, fontFace: F, fontSize: 15, color: mut });
+    sl.addShape('rect', { x: 0, y: 0.98, w: 13.333, h: 0.04, fill: { color: hex(P.gold) }, line: { color: hex(P.gold) } });
+    var hdc = P.th === 'light' ? '0B2A5B' : hex(P.gold), hdt = P.th === 'light' ? 'FFFFFF' : '040B22';
+    var head = ['#', 'KPI', 'ผล', 'เกณฑ์ A', 'เกรด', 'เทียบ ' + mShort(mAdd(m, -1)), 'แหล่งข้อมูล'].map(function (t) { return { text: t, options: { bold: true, color: hdt, fill: { color: hdc } } }; });
+    var rows = [head];
+    sec.kids.forEach(function (u) { u.kids.forEach(function (d) {
+      rows.push([{ text: d.name + ' · คะแนนด้าน ' + f2(R.g[d.id]), options: { colspan: 7, bold: true, color: ink, fill: { color: P.th === 'light' ? 'EEF2F9' : '132A55' } } }]);
+      d.kpis.forEach(function (k) {
+        var x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v), src = x.s === 'a' || x.s === 'e' ? (SYS_NAME[x.sys] || 'ระบบ') + (x.s === 'e' ? ' · ประมาณการ' : '') : x.s === 'm' ? 'กรอกมือ' : 'N/A';
+        rows.push([{ text: String(k.no), options: { color: mut } }, { text: k.name, options: { color: x.g ? ink : mut } }, { text: fv(k, x.v), options: { bold: true, align: 'right', color: ink } }, { text: k.th ? fv(k, k.th[0]) : 'รอ', options: { align: 'right', color: mut } },
+          { text: x.g || 'N/A', options: { bold: true, align: 'center', color: x.g ? 'FFFFFF' : mut, fill: x.g ? { color: hex(GC[x.g]) } : undefined } },
+          { text: dt.t, options: { align: 'right', color: dt.c === 'up' ? hex(P.good) : dt.c === 'dn' ? hex(P.bad) : mut } }, { text: src, options: { color: mut } }]);
+      });
+    }); });
+    var rh = Math.min(0.3, 6.2 / rows.length);
+    sl.addTable(rows, { x: 0.3, y: 1.15, w: 12.73, colW: [0.45, 5.6, 1.35, 1.2, 0.75, 1.3, 2.08], rowH: rh, fontFace: F, fontSize: Math.max(9, Math.min(13, rh * 44)), border: { type: 'solid', pt: 0.5, color: P.th === 'light' ? 'D9E0EB' : '1D3A6E' }, valign: 'middle', margin: 0.03 });
+    sl.addText(NOTE, { x: 0.3, y: 7.1, w: 10, h: 0.3, fontFace: F, fontSize: 11, color: mut });
   }
 
   /* ---------- ตั้งค่า ---------- */
@@ -443,5 +755,5 @@
 
   window.HUB_KPIM_UI = { open: open,
     /* ใช้ทดสอบเท่านั้น */
-    _t: { cfg: cfg, score: score, valuesOf: valuesOf, gradeOf: gradeOf, live: function (m, o) { LIVE[m] = o; }, pv: PV, ui: UI, snapOf: snapOf, render: render, sys: SYS } };
+    _t: { ex: { svgSum: svgSum, svgTable: svgTable, svgTrend: svgTrend, svgInfo: svgInfo, pal: pal, lineText: lineText, slidesOf: slidesOf }, trendOf: trendOf, resultOf: resultOf, cfg: cfg, score: score, valuesOf: valuesOf, gradeOf: gradeOf, live: function (m, o) { LIVE[m] = o; }, pv: PV, ui: UI, snapOf: snapOf, render: render, sys: SYS } };
 })();

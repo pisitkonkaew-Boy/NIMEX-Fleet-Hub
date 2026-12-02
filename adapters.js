@@ -229,13 +229,14 @@
     metrics: {
       net: { name: 'กำไร-ขาดทุนรถบริษัท', unit: 'baht', dir: 1 },
       util: { name: 'อัตราการใช้งานรถบริษัท', unit: '%', dir: 1 },
-      pveh: { name: 'อัตราส่วนรถบริษัท (ทำกำไร)', unit: '%', dir: 1 }
+      pveh: { name: 'อัตราส่วนรถบริษัท (ทำกำไร)', unit: '%', dir: 1 },
+      rep: { name: 'บาทซ่อมแซมต่อรายได้', unit: '%', dir: -1, note: 'ค่าซ่อมแซม ÷ รายได้ × 100 (รถบริษัท)' }
     },
     calc: function (w, key, a, b) {
       var FM = w.FM, ms = w.eval('months').filter(function (m) { return m >= a.slice(0, 7) && m <= b.slice(0, 7); });
       if (!ms.length) return null;
       var rows = FM.allData.filter(function (r) { return ms.indexOf(r.date) >= 0; }); if (!rows.length) return null;
-      var f = function (k) { return key === 'net' ? k.net : key === 'util' ? k.utilizationPct : (k.vehicles ? k.profitVeh / k.vehicles * 100 : null); };
+      var f = function (k) { return key === 'net' ? k.net : key === 'util' ? k.utilizationPct : key === 'rep' ? (k.revenue > 0 ? k.repair / k.revenue * 100 : null) : (k.vehicles ? k.profitVeh / k.vehicles * 100 : null); };
       var grp = function (kf) { var m = {}; rows.forEach(function (r) { var k = kf(r); (m[k] = m[k] || []).push(r); }); return Object.keys(m).map(function (k) { var x = FM.kpiCalc(m[k]); return [k, fin(f(x)), x.vehicles]; }); };
       var k = FM.kpiCalc(rows);
       return { v: fin(f(k)), cnt: k.vehicles, region: grp(function (r) { return r.zone; }), dc: grp(function (r) { return r.dcCode + ' ' + r.dcName; }) };

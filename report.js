@@ -1487,6 +1487,8 @@
   function dropFrame(sys) { try { if (FE[sys]) FE[sys].remove(); } catch (e) {} delete FE[sys]; delete FT[sys]; delete FR[sys]; delete ST[sys]; Object.keys(CACHE).forEach(function (k) { if (k.indexOf(sys + '|') === 0) delete CACHE[k]; }); renderStatus(); }
   window.HUB_FRAMES = { load: frameFor, drop: dropFrame };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) และ import.js (ศูนย์เติมไฟล์) */
   window.HUB_REPORT = { open: open, onShared: function () { EDIT = null; }, _calc: calc, _period: period,
+    /* ใช้ร่วมกับ KPI Monthly (kpim.js): ฟอนต์/โลโก้ฝังในภาพ, แปลง SVG → PNG, บันทึกไฟล์, ไลบรารี ZIP/PPTX, สีของ 3 แบบภาพ */
+    _x: { assets: assets, smallLogo: smallLogo, svgToPng: svgToPng, saveBlob: saveBlob, loadLib: loadLib, CDN: CDN, themes: THEMES },
     /* ใช้ทดสอบเท่านั้น */
     _t: { set: function (last, ui, acts) { LAST = last; Object.assign(UI, ui || {}); if (acts) AP.actions = acts; last.res.concat(last.xres || []).forEach(function (o) { o.st = status(o.k, o.v, o.pv); o.better = better(o.k, o.d); }); }, line: function () { return LAST.line; }, ap: function () { renderAp(); return ($('repAp') || {}).innerHTML || ''; }, render: function () { return assets().then(renderSlides).then(function () { return SLIDES.map(function (x) { return { t: x.t, svg: x.svg, kind: x.kind }; }).concat([{ t: 'story', svg: LAST.story.svg }]); }); },
       pptx: function () { return (window.PptxGenJS ? Promise.resolve() : loadLib(CDN.pptx)).then(function () { var P = new window.PptxGenJS(); P.layout = 'LAYOUT_WIDE'; return assets().then(smallLogo).then(function (A) { buildNative(P, A); return P.write({ outputType: 'base64', compression: true }); }); }); } } };
