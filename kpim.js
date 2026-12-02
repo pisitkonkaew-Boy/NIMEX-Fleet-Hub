@@ -214,7 +214,7 @@
 
   function renderBar() {
     var m = UI.m, closed = closedOf(m), e = PV.kpim[m];
-    $('kmBar').innerHTML = '<div class="km-mon"><button type="button" data-mv="-1" aria-label="เดือนก่อน">‹</button><label><span class="sr">เดือน</span><input type="month" id="kmMonth" value="' + m + '"></label><button type="button" data-mv="1" aria-label="เดือนถัดไป">›</button></div>' +
+    $('kmBar').innerHTML = '<div class="km-mon"><button type="button" data-mv="-1" aria-label="เดือนก่อน">‹</button><label class="km-ml"><span aria-hidden="true">' + esc(mLabel(m)) + '</span><input type="month" id="kmMonth" value="' + m + '" max="' + mNow() + '" aria-label="เลือกเดือน ' + esc(mLabel(m)) + '"></label><button type="button" data-mv="1" aria-label="เดือนถัดไป">›</button></div>' +
       '<span class="km-cmp">เทียบ ' + esc(mLabel(mAdd(m, -1))) + '</span>' +
       (closed ? '<span class="km-lock">ปิดงวดแล้ว ' + esc(e.snap.at) + '</span>' : '<span class="km-open">ยังไม่ปิดงวด</span>') +
       '<span class="km-st" id="kmStatus"></span><span class="grow"></span>' +
@@ -222,6 +222,7 @@
       (closed ? '<button type="button" class="btn sec" id="kmReopen">เปิดงวดเพื่อแก้ไข</button>' : '<button type="button" class="btn pri" id="kmClose">ปิดงวด ' + esc(mShort(m)) + '</button>');
     [].forEach.call($('kmBar').querySelectorAll('[data-mv]'), function (b) { b.onclick = function () { setMonth(mAdd(UI.m, +b.dataset.mv)); }; });
     $('kmMonth').onchange = function () { if (/^\d{4}-\d{2}$/.test(this.value)) setMonth(this.value); };
+    $('kmMonth').onclick = function () { try { this.showPicker(); } catch (e) {} };
     if ($('kmRefresh')) $('kmRefresh').onclick = refresh;
     if ($('kmClose')) $('kmClose').onclick = function () { setTab('ov'); UI.confirm = 'close'; render(); };
     if ($('kmReopen')) $('kmReopen').onclick = function () { setTab('ov'); UI.confirm = 'reopen'; render(); };

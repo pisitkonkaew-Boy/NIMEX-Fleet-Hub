@@ -386,7 +386,9 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .km-bar .grow{flex:1}
 .km-mon{display:flex;align-items:center;gap:2px;background:var(--chip);border-radius:999px;padding:3px}
 .km-mon button{border:0;background:transparent;width:34px;height:34px;border-radius:50%;font-size:18px;color:var(--muted)}
-.km-mon input{border:0;background:var(--gold);color:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:13.5px;font-weight:500;color-scheme:dark}
+.km-ml{position:relative;display:inline-flex;background:var(--gold);color:#fff;border-radius:999px;padding:6px 16px;font-size:13.5px;font-weight:500;cursor:pointer}
+.km-ml input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.km-ml:focus-within{outline:2px solid var(--gold-l);outline-offset:2px}
 .km .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .km-cmp{border:1.5px solid var(--gold-l);border-radius:999px;padding:4px 12px;font-size:12.5px;color:var(--muted)}
 .km-lock,.km-open{font-size:12.5px;border-radius:999px;padding:4px 12px;font-weight:500}
@@ -443,6 +445,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .km-ir input[data-no]:disabled{background:var(--bg);color:var(--muted)}.km-ir input.bad{border-color:var(--bad)}
 .km-ir .km-na{flex-direction:row;gap:6px;align-items:center;font-size:13px}
 .km-ir .r{text-align:right}
+.km-ir .km-g{justify-self:center}
 .km-ig{font-size:12.5px;font-weight:600;color:var(--gold);padding:10px 0 2px}
 @media (max-width:640px){.km-ir{grid-template-columns:28px minmax(0,1fr) 92px;row-gap:4px}.km-ir .km-na{grid-column:2}.km-ir>.r{display:none}.km-ih span:nth-child(n+4){display:none}}
 .km-save{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
