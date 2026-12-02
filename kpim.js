@@ -479,7 +479,7 @@
     s += pnl(P, 40, 150, 700, 470) + ring(P, 210, 330, 120, t, 26) + tx(210, 335, t == null ? 'N/A' : t.toFixed(2), 64, 800, P.ink, 'middle') + tx(210, 375, 'เต็ม 4', 22, 500, P.mut, 'middle');
     s += tx(370, 215, 'คะแนนรวมแผนก', 24, 600, P.mut) + (R.gd ? gchip(370, 300, R.gd, 70) : '') + tx(R.gd ? 470 : 370, 290, t == null ? 'N/A' : Math.round(t / 4 * 100) + '%', 64, 800, P.ink) +
       tx(370, 350, d.t + ' จาก ' + mShort(mAdd(m, -1)), 26, 700, d.c) + tx(370, 392, 'เป้าหมาย ' + c.target.toFixed(2) + (t != null ? (t >= c.target ? ' · ถึงเป้า' : ' · ต่ำกว่าเป้า ' + (c.target - t).toFixed(2)) : ''), 22, 500, t != null && t < c.target ? P.bad : P.mut) +
-      tx(80, 520, 'KPI ที่มีผล ' + n.have + '/' + c.kpis.length + ' · ระบบ ' + n.auto + (n.est ? ' (ประมาณการ ' + n.est + ')' : '') + ' · กรอกมือ ' + n.man + ' · N/A ' + n.na, 22, 500, P.ink);
+      tx(80, 520, 'KPI ที่มีผล ' + n.have + '/' + c.kpis.length + ' · N/A (ไม่นับ) ' + (c.kpis.length - n.have), 22, 500, P.ink);
     var gx = 80, gw = 620; 'ABCDF'.split('').forEach(function (g) { if (!n[g]) return; var w = n[g] / Math.max(1, n.have) * gw; s += '<rect x="' + gx + '" y="548" width="' + w + '" height="40" fill="' + GC[g] + '"/>' + (w > 50 ? tx(gx + w / 2, 576, g + ' ' + n[g], 20, 700, '#fff', 'middle') : ''); gx += w; });
     unitsOf(c).forEach(function (u, i) {
       var x = 770 + (i % 2) * 565, y = 150 + Math.floor(i / 2) * 240, v = R.g[u.id], pv = Pp.g[u.id], dd = dlt(P, v != null && pv != null ? v - pv : null), ks = c.kpis.filter(function (k) { return k.unitG === u; }), hv = ks.filter(function (k) { return R.k[k.no] && R.k[k.no].g; }).length;
@@ -502,19 +502,19 @@
   function svgTable(P, A, c, m, R, Pp, sec) {
     var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · ' + sec.name, 'ตาราง KPI · คะแนนส่วนงาน ' + f2(R.g[sec.id]) + ' / 4', m, R);
     var rows = []; sec.kids.forEach(function (u) { u.kids.forEach(function (d) { rows.push({ d: d }); d.kpis.forEach(function (k) { rows.push({ k: k }); }); }); });
-    var y0 = 150, rh = Math.min(40, (H - 70 - y0 - 46) / rows.length), cols = [[56, '#', 'start'], [110, 'KPI', 'start'], [1010, 'ผล', 'end'], [1180, 'เกณฑ์ A', 'end'], [1260, 'เกรด', 'start'], [1500, 'เทียบ ' + mShort(mAdd(m, -1)), 'end'], [1540, 'แหล่งข้อมูล', 'start'], [1864, 'น้ำหนัก', 'end']];
+    var y0 = 150, rh = Math.min(40, (H - 70 - y0 - 46) / rows.length), cols = [[56, '#', 'start'], [110, 'KPI', 'start'], [1200, 'ผล', 'end'], [1400, 'เกณฑ์ A', 'end'], [1470, 'เกรด', 'start'], [1720, 'เทียบ ' + mShort(mAdd(m, -1)), 'end'], [1864, 'น้ำหนัก', 'end']];
     if (P.th === 'neon') s += '<rect x="40" y="' + y0 + '" width="' + (W - 80) + '" height="' + (H - 70 - y0) + '" rx="12" fill="#040b22" fill-opacity=".72"/>';
     s += '<rect x="40" y="' + y0 + '" width="' + (W - 80) + '" height="46" rx="10" fill="' + (P.th === 'light' ? '#0b2a5b' : P.gold) + '"/>';
     cols.forEach(function (cl) { s += tx(cl[0], y0 + 31, cl[1], 19, 700, P.th === 'light' ? '#fff' : '#040b22', cl[2]); });
     var fs = Math.min(20, rh * 0.56), y = y0 + 46;
     rows.forEach(function (r, i) {
       if (r.d) { s += '<rect x="40" y="' + y + '" width="' + (W - 80) + '" height="' + rh + '" fill="' + P.trk + '"/>' + tx(56, y + rh * 0.68, r.d.name + ' · ' + r.d.unit.name + ' · คะแนนด้าน ' + f2(R.g[r.d.id]), fs, 700, P.ink); y += rh; return; }
-      var k = r.k, x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v), src = x.s === 'a' || x.s === 'e' ? (SYS_NAME[x.sys] || SYS_NAME[(k.src[0] || {}).sys] || 'ระบบ') + (x.s === 'e' ? ' · ประมาณการ' : '') : x.s === 'm' ? 'กรอกมือ' : 'N/A';
+      var k = r.k, x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v);
       var yy = y + rh * 0.68, col = x.g ? P.ink : P.mut;
       s += '<line x1="40" x2="' + (W - 40) + '" y1="' + (y + rh) + '" y2="' + (y + rh) + '" stroke="' + P.trk + '"/>' +
-        tx(56, yy, k.no, fs, 500, P.mut) + tx(110, yy, fitS(k.name, fs, 860), fs, 500, col) + tx(1010, yy, fv(k, x.v), fs, 700, col, 'end') + tx(1180, yy, k.th ? fv(k, k.th[0]) : 'รอ', fs, 400, P.mut, 'end') +
-        (x.g ? '<rect x="1260" y="' + (y + rh * 0.14) + '" width="' + rh * 1.1 + '" height="' + rh * 0.72 + '" rx="6" fill="' + GC[x.g] + '"/>' + tx(1260 + rh * 0.55, yy, x.g, fs, 800, '#fff', 'middle') : tx(1260, yy, 'N/A', fs, 500, P.mut)) +
-        tx(1500, yy, dt.t, fs, 600, dt.c === 'up' ? P.good : dt.c === 'dn' ? P.bad : P.mut, 'end') + tx(1540, yy, fitS(src, fs * 0.85, 270), fs * 0.85, 400, P.mut) + tx(1864, yy, x.g ? (x.ew * 100).toFixed(1) + '%' : '–', fs, 400, P.mut, 'end');
+        tx(56, yy, k.no, fs, 500, P.mut) + tx(110, yy, fitS(k.name, fs, 960), fs, 500, col) + tx(1200, yy, fv(k, x.v), fs, 700, col, 'end') + tx(1400, yy, k.th ? fv(k, k.th[0]) : 'รอ', fs, 400, P.mut, 'end') +
+        (x.g ? '<rect x="1470" y="' + (y + rh * 0.14) + '" width="' + rh * 1.1 + '" height="' + rh * 0.72 + '" rx="6" fill="' + GC[x.g] + '"/>' + tx(1470 + rh * 0.55, yy, x.g, fs, 800, '#fff', 'middle') : tx(1470, yy, 'N/A', fs, 500, P.mut)) +
+        tx(1720, yy, dt.t, fs, 600, dt.c === 'up' ? P.good : dt.c === 'dn' ? P.bad : P.mut, 'end') + tx(1864, yy, x.g ? (x.ew * 100).toFixed(1) + '%' : '–', fs, 400, P.mut, 'end');
       y += rh;
     });
     return s + svgFoot(P, W, H, NOTE + ' · น้ำหนัก = น้ำหนักจริงในแผนกหลังตัด N/A') + '</svg>';
@@ -556,7 +556,7 @@
       { l: 'คะแนนรวมแผนก', v: f2(R.t), u: '/ 4', g: R.gd, d: dlt(P, R.t != null && Pp.t != null ? R.t - Pp.t : null) },
       { l: c.tree[0].name, v: f2(R.g[c.tree[0].id]), u: '/ 4', d: dlt(P, R.g[c.tree[0].id] != null && Pp.g[c.tree[0].id] != null ? R.g[c.tree[0].id] - Pp.g[c.tree[0].id] : null) },
       { l: c.tree[1].name, v: f2(R.g[c.tree[1].id]), u: '/ 4', d: dlt(P, R.g[c.tree[1].id] != null && Pp.g[c.tree[1].id] != null ? R.g[c.tree[1].id] - Pp.g[c.tree[1].id] : null) },
-      { l: 'KPI ที่มีผล', v: String(n.have), u: '/ ' + c.kpis.length, sub: 'ระบบ ' + n.auto + ' · กรอกมือ ' + n.man + ' · N/A ' + n.na },
+      { l: 'KPI ที่มีผล', v: String(n.have), u: '/ ' + c.kpis.length, sub: 'N/A ' + (c.kpis.length - n.have) + ' ตัว ไม่นับในคะแนน' },
       { l: 'ไม่ผ่านเกณฑ์ (F)', v: String(n.F), u: 'ตัว', sub: 'เกือบไม่ผ่าน (D) ' + n.D + ' ตัว', bad: n.F > 0 }];
     var cw = (W - 80 - 4 * 16) / 5;
     cards.forEach(function (cd, i) {
@@ -689,20 +689,21 @@
     sl.addText('คะแนนส่วนงาน ' + f2(R.g[sec.id]) + ' / 4 · ' + mLabel(m, 1) + (R.closed ? ' · ปิดงวดแล้ว' : ' · ยังไม่ปิดงวด'), { x: 1.45, y: 0.55, w: 9, h: 0.35, fontFace: F, fontSize: 15, color: mut });
     sl.addShape('rect', { x: 0, y: 0.98, w: 13.333, h: 0.04, fill: { color: hex(P.gold) }, line: { color: hex(P.gold) } });
     var hdc = P.th === 'light' ? '0B2A5B' : hex(P.gold), hdt = P.th === 'light' ? 'FFFFFF' : '040B22';
-    var head = ['#', 'KPI', 'ผล', 'เกณฑ์ A', 'เกรด', 'เทียบ ' + mShort(mAdd(m, -1)), 'แหล่งข้อมูล'].map(function (t) { return { text: t, options: { bold: true, color: hdt, fill: { color: hdc } } }; });
+    var head = ['#', 'KPI', 'ผล', 'เกณฑ์ A', 'เกรด', 'เทียบ ' + mShort(mAdd(m, -1)), 'น้ำหนัก'].map(function (t) { return { text: t, options: { bold: true, color: hdt, fill: { color: hdc } } }; });
     var rows = [head];
     sec.kids.forEach(function (u) { u.kids.forEach(function (d) {
       rows.push([{ text: d.name + ' · คะแนนด้าน ' + f2(R.g[d.id]), options: { colspan: 7, bold: true, color: ink, fill: { color: P.th === 'light' ? 'EEF2F9' : '132A55' } } }]);
       d.kpis.forEach(function (k) {
-        var x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v), src = x.s === 'a' || x.s === 'e' ? (SYS_NAME[x.sys] || 'ระบบ') + (x.s === 'e' ? ' · ประมาณการ' : '') : x.s === 'm' ? 'กรอกมือ' : 'N/A';
+        var x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v);
         rows.push([{ text: String(k.no), options: { color: mut } }, { text: k.name, options: { color: x.g ? ink : mut } }, { text: fv(k, x.v), options: { bold: true, align: 'right', color: ink } }, { text: k.th ? fv(k, k.th[0]) : 'รอ', options: { align: 'right', color: mut } },
           { text: x.g || 'N/A', options: { bold: true, align: 'center', color: x.g ? 'FFFFFF' : mut, fill: x.g ? { color: hex(GC[x.g]) } : undefined } },
-          { text: dt.t, options: { align: 'right', color: dt.c === 'up' ? hex(P.good) : dt.c === 'dn' ? hex(P.bad) : mut } }, { text: src, options: { color: mut } }]);
+          { text: dt.t, options: { align: 'right', color: dt.c === 'up' ? hex(P.good) : dt.c === 'dn' ? hex(P.bad) : mut } }, { text: x.g ? (x.ew * 100).toFixed(1) + '%' : '–', options: { align: 'right', color: mut } }]);
       });
     }); });
-    var rh = Math.min(0.3, 6.2 / rows.length);
-    sl.addTable(rows, { x: 0.3, y: 1.15, w: 12.73, colW: [0.45, 5.6, 1.35, 1.2, 0.75, 1.3, 2.08], rowH: rh, fontFace: F, fontSize: Math.max(9, Math.min(13, rh * 44)), border: { type: 'solid', pt: 0.5, color: P.th === 'light' ? 'D9E0EB' : '1D3A6E' }, valign: 'middle', margin: 0.03 });
-    sl.addText(NOTE, { x: 0.3, y: 7.1, w: 10, h: 0.3, fontFace: F, fontSize: 11, color: mut });
+    /* ความสูงแถวจริง ≈ ขนาดตัวอักษร × 1.35 + ขอบบน/ล่าง → เลือกขนาดตัวอักษรให้ทั้งตารางอยู่ในพื้นที่ 1.12–6.95 นิ้ว (กันตกขอบล่าง) */
+    var avail = 5.75, rh = Math.min(0.3, avail / rows.length), fz = Math.max(7, Math.min(13, Math.floor(((rh - 0.04) * 72 / 1.35) * 2) / 2));
+    sl.addTable(rows, { x: 0.3, y: 1.12, w: 12.73, colW: [0.45, 7.2, 1.3, 1.15, 0.7, 1.13, 0.8], rowH: rh, fontFace: F, fontSize: fz, border: { type: 'solid', pt: 0.5, color: P.th === 'light' ? 'D9E0EB' : '1D3A6E' }, valign: 'middle', margin: [0.01, 0.05, 0.01, 0.05], autoPage: false });
+    sl.addText(NOTE + ' · น้ำหนัก = น้ำหนักจริงในแผนกหลังตัด N/A', { x: 0.3, y: 7.08, w: 10.5, h: 0.3, fontFace: F, fontSize: 10, color: mut });
   }
 
   /* ---------- ตั้งค่า ---------- */
@@ -755,5 +756,5 @@
 
   window.HUB_KPIM_UI = { open: open,
     /* ใช้ทดสอบเท่านั้น */
-    _t: { ex: { svgSum: svgSum, svgTable: svgTable, svgTrend: svgTrend, svgInfo: svgInfo, pal: pal, lineText: lineText, slidesOf: slidesOf }, trendOf: trendOf, resultOf: resultOf, cfg: cfg, score: score, valuesOf: valuesOf, gradeOf: gradeOf, live: function (m, o) { LIVE[m] = o; }, pv: PV, ui: UI, snapOf: snapOf, render: render, sys: SYS } };
+    _t: { ex: { pptTable: pptTable, svgSum: svgSum, svgTable: svgTable, svgTrend: svgTrend, svgInfo: svgInfo, pal: pal, lineText: lineText, slidesOf: slidesOf }, trendOf: trendOf, resultOf: resultOf, cfg: cfg, score: score, valuesOf: valuesOf, gradeOf: gradeOf, live: function (m, o) { LIVE[m] = o; }, pv: PV, ui: UI, snapOf: snapOf, render: render, sys: SYS } };
 })();
