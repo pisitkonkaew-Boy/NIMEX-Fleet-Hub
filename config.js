@@ -1,7 +1,7 @@
 /* NIMEX Fleet Hub — ทะเบียนระบบ
    เพิ่ม/ลบระบบได้ที่นี่ แล้วเพิ่มเลข HUB_V เพื่อล้างแคชผู้ชม
    ลำดับ ย้ายกลุ่ม ซ่อน/แสดง ชื่อกลุ่ม และจำนวนแถว ผู้ดูแลปรับเองได้ในโหมด #admin (ค่าที่บันทึกใน Sheet ของ Hub จะใช้แทนค่าในไฟล์นี้) */
-window.HUB_V = 26;
+window.HUB_V = 27;
 /* Apps Script ของ Hub (ลงท้าย /exec) ใช้เก็บค่าที่ผู้ดูแลตั้งให้ผู้ชมทุกคนเห็นเหมือนกัน */
 window.HUB_API = 'https://script.google.com/macros/s/AKfycbxQuPWvrty_9puGb3yPXoY6AlAlPNmAdW-ddAN-3lHIy8CCjJqDZcJhwx1b9fveZwlg/exec';
 window.HUB_STYLE = 'a';   /* หน้าตาเริ่มต้น: a = Navy Classic, b = Command Night */
@@ -233,11 +233,11 @@ window.HUB_KPIM = {
     { id: 's1', name: 'ส่วนงานบริหารจัดการรถกระจาย', w: 0.6, kids: [
       { id: 'u1', name: 'หน่วยงานบริหารจัดการรถ', w: 0.4, kids: [
         { id: 'd1', name: 'ด้านรถบริษัท', w: 0.5, kpis: [
-          { no: 1, name: 'กำไร-ขาดทุนรถบริษัท', unit: 'mb', w: 0.4, th: [0, -1, -2, -3], dir: 1, src: [{ sys: 'vpl', key: 'net', x: 1e-6 }, { sys: 'car', key: 'pf', x: 1e-6, est: 1 }] },
-          { no: 2, name: 'อัตราการใช้งานรถบริษัท', unit: '%', w: 0.2, th: [90, 85, 80, 75], dir: 1, src: [{ sys: 'vpl', key: 'util' }, { sys: 'car', key: 'util', est: 1 }] },
-          { no: 3, name: 'อัตราส่วนรถบริษัท (ทำกำไร)', unit: '%', w: 0.2, th: [50, 40, 30, 20], dir: 1, src: [{ sys: 'vpl', key: 'pveh' }, { sys: 'car', key: 'pcars', est: 1 }] },
-          { no: 4, name: 'อัตราสิ้นเปลืองน้ำมัน รถ AB (040)', unit: 'kml', w: 0.1, th: [12, 11, 10, 9], dir: 1, src: [{ sys: 'car', key: 'klAB' }] },
-          { no: 5, name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042)', unit: 'kml', w: 0.1, th: [10, 9, 8, 7], dir: 1, src: [{ sys: 'car', key: 'klCC' }] }] },
+          { no: 1, name: 'กำไร-ขาดทุนรถบริษัท', unit: 'mb', w: 0.4, th: [0, -1, -2, -3], dir: 1, src: [{ sys: 'vpl', key: 'net', x: 1e-6 }, { sys: 'car', key: 'pfAll', x: 1e-6, est: 1 }] },
+          { no: 2, name: 'อัตราการใช้งานรถบริษัท', unit: '%', w: 0.2, th: [90, 85, 80, 75], dir: 1, src: [{ sys: 'vpl', key: 'util' }, { sys: 'car', key: 'utilAll', est: 1 }] },
+          { no: 3, name: 'อัตราส่วนรถบริษัท (ทำกำไร)', unit: '%', w: 0.2, th: [50, 40, 30, 20], dir: 1, src: [{ sys: 'vpl', key: 'pveh' }, { sys: 'car', key: 'pcarsAll', est: 1 }] },
+          { no: 4, name: 'อัตราสิ้นเปลืองน้ำมัน รถ AB (040)', unit: 'kml', w: 0.1, th: [12, 11, 10, 9], dir: 1, src: [{ sys: 'car', key: 'klABAll' }] },
+          { no: 5, name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042)', unit: 'kml', w: 0.1, th: [10, 9, 8, 7], dir: 1, src: [{ sys: 'car', key: 'klCCAll' }] }] },
         { id: 'd2', name: 'ด้านปิดบัญชีรถ', w: 0.5, kpis: [
           { no: 6, name: 'รถร่วมยอดปิดบัญชีคงเหลือ ≥ 7,000 บาท/งวด', unit: '%', w: 0.4, th: [96, 94, 92, 90], dir: 1, src: [{ sys: 'operator', key: 'k6' }] },
           { no: 7, name: 'ปิดบัญชีรถกระจายถูกต้องตรงเวลา', unit: '%', w: 0.3, th: [100, 99, 98, 97], dir: 1, src: [{ sys: 'operator', key: 'k7' }] },
@@ -264,7 +264,7 @@ window.HUB_KPIM = {
         { id: 'd6', name: 'ด้านความพร้อมและการซ่อมบำรุง', w: 0.7, kpis: [
           { no: 22, name: 'อัตรารถพร้อมใช้งาน (รถทั้งหมดในระบบ)', unit: '%', w: 0.4, th: [95, 93, 91, 89], dir: 1, src: [] },
           { no: 23, name: 'ซ่อมแซมเสร็จตาม SLA', unit: '%', w: 0.2, th: [95, 90, 85, 80], dir: 1, src: [] },
-          { no: 24, name: 'บาทซ่อมแซมต่อรายได้', unit: '%', w: 0.2, th: null, base: true, mult: [0.9, 0.95, 1, 1.05], dir: -1, src: [{ sys: 'car', key: 'repAll' }] },
+          { no: 24, name: 'บาทซ่อมแซมต่อรายได้', unit: '%', w: 0.2, th: null, base: true, baseDef: 11.73, mult: [1, 1.1, 1.2, 1.3], dir: -1, src: [{ sys: 'car', key: 'repAll' }] },   /* Baseline เริ่มต้น = เฉลี่ย ก.ย.–พ.ย. 2569 (11.73 / 12.35 / 11.11) · เกณฑ์ A/B/C/D = 100/110/120/130% ของ Baseline */
           { no: 25, name: 'รถเข้าซ่อมบำรุงตามรอบ (ไม่เกิน 500 กม.)', unit: '%', w: 0.15, th: [100, 99, 98, 97], dir: 1, src: [] },
           { no: 26, name: 'รถกระจายและอุปกรณ์พร้อมส่งมอบ', unit: '%', w: 0.05, th: [100, 99, 98, 97], dir: 1, src: [] }] },
         { id: 'd7', name: 'ด้านการเคลม', w: 0.3, kpis: [

@@ -32,14 +32,19 @@
       fr: { name: 'น้ำมันต่อรายได้', unit: '%', dir: -1 },
       klAB: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ AB (040)', unit: 'num', dir: 1, note: 'กม./ลิตร = ระยะทาง ÷ (ค่าน้ำมัน ÷ ราคาวันจันทร์ของสัปดาห์)' },
       klCC: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042)', unit: 'num', dir: 1, note: 'กม./ลิตร' },
-      repAll: { name: 'บาทซ่อมแซมต่อรายได้ (รถทั้งหมด)', unit: '%', dir: -1, note: 'ค่าซ่อม ÷ รายได้ × 100 · กลุ่มรถทั้งหมด (ไม่ใช่เฉพาะรถใช้งาน)' }
+      repAll: { name: 'บาทซ่อมแซมต่อรายได้ (รถทั้งหมด)', unit: '%', dir: -1, note: 'ค่าซ่อม ÷ รายได้ × 100 · กลุ่มรถทั้งหมด (ไม่ใช่เฉพาะรถใช้งาน)' },
+      pfAll: { name: 'กำไร-ขาดทุนรถบริษัท (รถทั้งหมด)', unit: 'baht', dir: 1 },
+      utilAll: { name: 'อัตราการใช้งานรถบริษัท (รถทั้งหมด)', unit: '%', dir: 1 },
+      pcarsAll: { name: 'อัตราส่วนรถบริษัท ทำกำไร (รถทั้งหมด)', unit: '%', dir: 1 },
+      klABAll: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ AB (040) (รถทั้งหมด)', unit: 'num', dir: 1 },
+      klCCAll: { name: 'อัตราสิ้นเปลืองน้ำมัน รถ CC (042) (รถทั้งหมด)', unit: 'num', dir: 1 }
     },
     calc: function (w, key, a, b) {
       var r = this.idx(w, a, b); if (r[1] < 0 || r[1] < r[0]) return null;
       return call(w, { r: r, k: key }, [
-        /* repAll = ค่าซ่อม ÷ รายได้ ของ "รถทั้งหมด" (group all) · ตัวอื่นใช้ตัวกรองเริ่มต้นของหน้า (รถใช้งาน) */
-        'var G=A.k==="repAll"?{group:"all"}:{};',
-        'var f=A.k==="pf"?pfOf:A.k==="repAll"?function(o){return o.rev?o.rep/o.rev*100:NaN}:M_[A.k];',
+        /* คีย์ลงท้าย All = "รถทั้งหมด" (group all) เช่น pfAll, utilAll, repAll (KPI Monthly) · คีย์ปกติใช้ตัวกรองเริ่มต้นของหน้า (รถใช้งาน) */
+        'var all=/All$/.test(A.k),k=all?A.k.slice(0,-3):A.k,G=all?{group:"all"}:{};',
+        'var f=k==="pf"?pfOf:k==="rep"?function(o){return o.rev?o.rep/o.rev*100:NaN}:M_[k];if(!f)return null;',
         'var o=total(A.r,filt(G));if(!o.carsN&&!o.rev)return null;',
         'var Z=dim("zone",A.r,filt(Object.assign({zone:"",dc:""},G))),D=dim("dc",A.r,filt(Object.assign({dc:""},G))).filter(function(x){return x.carsN>0});',
         'var num=function(v){return typeof v==="number"&&isFinite(v)?v:null};',

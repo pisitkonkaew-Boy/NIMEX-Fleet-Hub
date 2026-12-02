@@ -45,7 +45,7 @@
           d.kpis.forEach(function (k) {
             if (w['k' + k.no] != null) k.w = w['k' + k.no];
             if (Array.isArray(th[k.no]) && th[k.no].length === 4) k.th = th[k.no].slice();
-            if (k.base) { k.baseVal = typeof bs[k.no] === 'number' ? bs[k.no] : null; k.th = k.baseVal == null ? null : k.mult.map(function (x) { return +(k.baseVal * x).toFixed(4); }); }
+            if (k.base) { k.baseVal = typeof bs[k.no] === 'number' ? bs[k.no] : typeof k.baseDef === 'number' ? k.baseDef : null; k.th = k.baseVal == null ? null : k.mult.map(function (x) { return +(k.baseVal * x).toFixed(4); }); }
             k.dim = d; k.unitG = u; k.sec = s; k.auto = k.src.length > 0;
             c.kpis.push(k);
           });
@@ -723,7 +723,7 @@
           h += '<tr class="km-l3"><td>' + esc(d.name) + '</td><td class="r">' + wIn(d.id, d.w) + '</td><td colspan="5"></td><td>' + sumTxt(d.kpis) + '</td></tr>';
           d.kpis.forEach(function (k) {
             h += '<tr><td><span class="mu">' + k.no + '</span> ' + esc(k.name) + ' <small class="mu">(' + unitTxt(k) + ')</small></td><td class="r">' + wIn('k' + k.no, k.w) + '</td>' +
-              (k.base ? '<td colspan="4">Baseline <input class="km-w" data-base="' + k.no + '" value="' + (k.baseVal == null ? '' : k.baseVal) + '" placeholder="รอ"> × 0.90 / 0.95 / 1.00 / 1.05</td>'
+              (k.base ? '<td colspan="4">Baseline <input class="km-w" data-base="' + k.no + '" value="' + (k.baseVal == null ? '' : k.baseVal) + '" placeholder="รอ"> × ' + k.mult.map(function (x) { return Math.round(x * 100) + '%'; }).join(' / ') + (k.th ? ' = ' + k.th.map(function (x) { return fv(k, x); }).join(' / ') : '') + '</td>'
                 : [0, 1, 2, 3].map(function (i) { return '<td><input class="km-thi" data-th="' + k.no + '" data-i="' + i + '" value="' + (k.th ? k.th[i] : '') + '" aria-label="เกณฑ์ ' + 'ABCD'[i] + '"></td>'; }).join('')) +
               '<td>' + (k.dir > 0 ? 'สูง = ดี' : 'ต่ำ = ดี') + '</td><td></td></tr>';
           });
@@ -743,8 +743,9 @@
       var tg = body.querySelector('[data-tg]'); next.target = num(tg);
       if (bad) { APP.toast('มีช่องที่ไม่ใช่ตัวเลข', true); bad.focus(); return; }
       /* เก็บเฉพาะค่าที่ต่างจาก config.js */
-      var def = clone(BASE), dw = {}, dth = {};
-      (function walk(list) { list.forEach(function (x) { if (x.kids) { dw[x.id] = x.w; walk(x.kids); } if (x.kpis) { dw[x.id] = x.w; x.kpis.forEach(function (k) { dw['k' + k.no] = k.w; dth[k.no] = k.th; }); } }); })(def.tree);
+      var def = clone(BASE), dw = {}, dth = {}, dbs = {};
+      (function walk(list) { list.forEach(function (x) { if (x.kids) { dw[x.id] = x.w; walk(x.kids); } if (x.kpis) { dw[x.id] = x.w; x.kpis.forEach(function (k) { dw['k' + k.no] = k.w; dth[k.no] = k.th; if (typeof k.baseDef === 'number') dbs[k.no] = k.baseDef; }); } }); })(def.tree);
+      Object.keys(next.base).forEach(function (no) { if (dbs[no] != null && Math.abs(next.base[no] - dbs[no]) < 1e-9) delete next.base[no]; });
       Object.keys(next.w).forEach(function (id) { if (Math.abs(next.w[id] - dw[id]) < 1e-9) delete next.w[id]; });
       Object.keys(next.th).forEach(function (no) { if (dth[no] && JSON.stringify(next.th[no]) === JSON.stringify(dth[no])) delete next.th[no]; });
       if (JSON.stringify(next.grade) === JSON.stringify(def.grade)) delete next.grade;
