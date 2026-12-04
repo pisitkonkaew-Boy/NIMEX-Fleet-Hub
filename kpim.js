@@ -28,8 +28,9 @@
   function todayIso() { return DT.iso(new Date()); }
 
   /* ---------- โครงสร้าง + ค่าที่ผู้ดูแลแก้ ---------- */
+  var START = BASE.start || '0000-00';   /* เดือนแรกที่ใช้จริง */
   var PV = { kpim: {}, cfg: {}, loaded: false };
-  var UI = { m: mAdd(mNow(), -1), tab: 'ov', f: 'all', confirm: null, draft: null };
+  var UI = { m: mAdd(mNow(), -1) < START ? START : mAdd(mNow(), -1), tab: 'ov', f: 'all', confirm: null, draft: null };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function cfg() {
     var c = clone(BASE), o = PV.cfg || {}, w = o.w || {}, th = o.th || {}, bs = o.base || {};
@@ -132,7 +133,9 @@
     var K = {}; Object.keys(sn.v || {}).forEach(function (no) { var x = sn.v[no]; K[no] = { v: x[0], s: x[1], g: x[2] || null, p: x[2] ? PTS[x[2]] : null, ew: x[3] || 0 }; });
     return { k: K, g: sn.g || {}, t: sn.t, gd: sn.gd || null, closed: sn.at };
   }
+  function noneRes(c) { var K = {}; c.kpis.forEach(function (k) { K[k.no] = { v: null, s: 'n', g: null, p: null, ew: 0 }; }); return { k: K, g: {}, t: null, gd: null, none: true, live: {} }; }
   function resultOf(m, c) {
+    if (m < START) return Promise.resolve(noneRes(c));   /* ก่อนเดือนเริ่มใช้จริง = ไม่มีผล */
     var e = PV.kpim[m];
     if (e && e.snap) return Promise.resolve(fromSnap(e.snap));
     return liveMonth(m, c).then(function (lv) { var r = score(c, valuesOf(m, c, lv)); r.live = lv; return r; });
@@ -141,7 +144,7 @@
   /* ---------- รูปแบบตัวเลข ---------- */
   function fv(k, v) {
     if (v == null) return 'N/A';
-    if (k.unit === '%') return v.toFixed(1) + '%';
+    if (k.unit === '%') return v.toFixed(2) + '%';
     if (k.unit === 'mb') return (v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + ' ล้าน';
     if (k.unit === 'kml') return v.toFixed(2);
     return v.toFixed(0) + ' วัน';
@@ -151,7 +154,7 @@
     if (a == null || b == null) return { t: '–', c: '' };
     var d = a - b; if (Math.abs(d) < 1e-9) return { t: '0', c: '' };
     var good = d * k.dir > 0;
-    return { t: (d > 0 ? '▲ ' : '▼ ') + (k.unit === '%' ? Math.abs(d).toFixed(1) + ' pt' : Math.abs(d).toFixed(2)), c: good ? 'up' : 'dn' };
+    return { t: (d > 0 ? '▲ ' : '▼ ') + (k.unit === '%' ? Math.abs(d).toFixed(2) + ' pt' : Math.abs(d).toFixed(2)), c: good ? 'up' : 'dn' };
   }
   function f2(x) { return x == null ? 'N/A' : x.toFixed(2); }
   function chip(g) { return '<span class="km-g" style="background:' + (GC[g] || 'var(--chip)') + ';color:' + (GC[g] ? '#fff' : 'var(--muted)') + '">' + esc(g || 'N/A') + '</span>'; }
@@ -214,8 +217,8 @@
 
   function renderBar() {
     var m = UI.m, closed = closedOf(m), e = PV.kpim[m];
-    $('kmBar').innerHTML = '<div class="km-mon"><button type="button" data-mv="-1" aria-label="เดือนก่อน">‹</button><label class="km-ml"><span aria-hidden="true">' + esc(mLabel(m)) + '</span><input type="month" id="kmMonth" value="' + m + '" max="' + mNow() + '" aria-label="เลือกเดือน ' + esc(mLabel(m)) + '"></label><button type="button" data-mv="1" aria-label="เดือนถัดไป">›</button></div>' +
-      '<span class="km-cmp">เทียบ ' + esc(mLabel(mAdd(m, -1))) + '</span>' +
+    $('kmBar').innerHTML = '<div class="km-mon"><button type="button" data-mv="-1" aria-label="เดือนก่อน"' + (m <= START ? ' disabled' : '') + '>‹</button><label class="km-ml"><span aria-hidden="true">' + esc(mLabel(m)) + '</span><input type="month" id="kmMonth" value="' + m + '" min="' + START + '" max="' + mNow() + '" aria-label="เลือกเดือน ' + esc(mLabel(m)) + '"></label><button type="button" data-mv="1" aria-label="เดือนถัดไป">›</button></div>' +
+      '<span class="km-cmp">' + (mAdd(m, -1) < START ? 'เดือนแรก · ไม่มีเดือนก่อนให้เทียบ' : 'เทียบ ' + esc(mLabel(mAdd(m, -1)))) + '</span>' +
       (closed ? '<span class="km-lock">ปิดงวดแล้ว ' + esc(e.snap.at) + '</span>' : '<span class="km-open">ยังไม่ปิดงวด</span>') +
       '<span class="km-st" id="kmStatus"></span><span class="grow"></span>' +
       (!closed ? '<button type="button" class="btn sec" id="kmRefresh">ดึงผลจากระบบใหม่</button>' : '') +
@@ -228,7 +231,7 @@
     if ($('kmReopen')) $('kmReopen').onclick = function () { setTab('ov'); UI.confirm = 'reopen'; render(); };
     renderStatus();
   }
-  function setMonth(m) { if (m > mNow()) return; UI.m = m; UI.confirm = null; UI.draft = null; render(); }
+  function setMonth(m) { if (m > mNow() || m < START) return; UI.m = m; UI.confirm = null; UI.draft = null; render(); }
   function renderStatus() {
     var el = $('kmStatus'); if (!el) return;
     var ss = systems(cfg()), ok = ss.filter(function (s) { return SYS[s] === 'ok'; }).length, bad = ss.filter(function (s) { return SYS[s] === 'bad'; });
@@ -254,8 +257,8 @@
   }
 
   function trendOf(c, m) {
-    var months = []; for (var i = 5; i >= 0; i--) months.push(mAdd(m, -i));
-    return months.reduce(function (ch, x) { return ch.then(function (a) { return resultOf(x, c).then(function (r) { a.push({ m: x, t: r.t, gd: r.gd, closed: !!r.closed }); return a; }); }); }, Promise.resolve([]));
+    var months = []; for (var i = 5; i >= 0; i--) if (mAdd(m, -i) >= START) months.push(mAdd(m, -i));
+    return months.reduce(function (ch, x) { return ch.then(function (a) { return resultOf(x, c).then(function (r) { a.push({ m: x, t: r.t, gd: r.gd, g: r.g, closed: !!r.closed }); return a; }); }); }, Promise.resolve([]));
   }
 
   /* ---------- ภาพรวม ---------- */
@@ -271,7 +274,7 @@
     h += '<section class="km-top"><div class="km-hero"><svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="คะแนนแผนก ' + f2(t) + ' จาก 4"><circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="12"/>' +
       (t != null ? '<circle cx="60" cy="60" r="50" fill="none" stroke="#d4af37" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + (t / 4 * C2).toFixed(1) + ' ' + C2.toFixed(1) + '" transform="rotate(-90 60 60)"/>' : '') +
       '<text x="60" y="60" text-anchor="middle" fill="#fff" font-size="26" font-weight="600">' + f2(t) + '</text><text x="60" y="82" text-anchor="middle" fill="#b9c9e6" font-size="13">เต็ม 4</text></svg>' +
-      '<div class="km-hv"><span class="l">คะแนนรวมแผนก Fleet Planning · ' + esc(mLabel(m, 1)) + '</span><span class="v">' + (R.gd ? '<span class="km-gd" style="background:' + GC[R.gd] + '">' + R.gd + '</span>' : '') + (t != null ? Math.round(t / 4 * 100) + '%' : 'N/A') + '</span>' +
+      '<div class="km-hv"><span class="l">คะแนนรวมแผนก Fleet Planning · ' + esc(mLabel(m, 1)) + '</span><span class="v">' + (R.gd ? '<span class="km-gd" style="background:' + GC[R.gd] + '">' + R.gd + '</span>' : '') + (t != null ? (t / 4 * 100).toFixed(2) + '%' : 'N/A') + '</span>' +
       '<span class="d">' + (dd == null ? 'ไม่มีผลเดือนก่อนให้เทียบ' : (dd >= 0 ? '▲ ' : '▼ ') + Math.abs(dd).toFixed(2) + ' จาก ' + esc(mShort(mAdd(m, -1))) + ' (' + f2(pt) + ')') + '</span>' +
       '<span class="n">เป้าหมาย ' + c.target.toFixed(2) + ' · เกรดรวม A ≥ ' + c.grade[0] + ' · B ≥ ' + c.grade[1] + ' · C ≥ ' + c.grade[2] + ' · D ≥ ' + c.grade[3] + '</span></div></div>' +
       '<div class="km-card"><span class="l">KPI ที่มีผลเดือนนี้</span><b>' + have + ' <small>/ ' + c.kpis.length + '</small></b>' +
@@ -282,9 +285,9 @@
     /* หน่วยงาน */
     h += '<section class="km-units">' + c.tree.map(function (s) { return s.kids.map(function (u) {
       var v = R.g[u.id], pv = P.g[u.id], d = v != null && pv != null ? v - pv : null, ks = c.kpis.filter(function (k) { return k.unitG === u; }), hv = ks.filter(function (k) { return R.k[k.no] && R.k[k.no].g; }).length;
-      return '<div class="km-u"><span class="sec">' + esc(s.name) + '</span><b class="nm">' + esc(u.name) + '</b><div class="sc"><b>' + f2(v) + '</b><span>/ 4' + (v != null ? ' · ' + Math.round(v / 4 * 100) + '%' : '') + '</span>' +
+      return '<div class="km-u"><span class="sec">' + esc(s.name) + '</span><b class="nm">' + esc(u.name) + '</b><div class="sc"><b>' + f2(v) + '</b><span>/ 4' + (v != null ? ' · ' + (v / 4 * 100).toFixed(2) + '%' : '') + '</span>' +
         (d != null ? '<em class="' + (d >= 0 ? 'up' : 'dn') + '">' + (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(2) + '</em>' : '') + '</div><div class="km-bar2"><i style="width:' + (v == null ? 0 : v / 4 * 100) + '%;background:var(--navy2)"></i></div>' +
-        '<span class="s">มีผล ' + hv + ' / ' + ks.length + ' KPI · น้ำหนักในแผนก ' + Math.round(s.w * u.w * 100) + '%</span></div>';
+        '<span class="s">มีผล ' + hv + ' / ' + ks.length + ' KPI · น้ำหนักในแผนก ' + (s.w * u.w * 100).toFixed(2) + '%</span></div>';
     }).join(''); }).join('') + '</section>';
     /* ด้าน */
     h += '<section class="km-sec"><h3>' + c.groups.filter(function (g) { return g.kpis; }).length + ' ด้าน</h3><div class="km-dims">' + c.groups.filter(function (g) { return g.kpis; }).map(function (d) {
@@ -302,12 +305,12 @@
       rows.forEach(function (k) {
         var x = R.k[k.no], p = P.k[k.no] || {}, dt = dTxt(k, x.v, p.v), src = x.s === 'a' || x.s === 'e' ? (SYS_NAME[x.sys] || SYS_NAME[(k.src[0] || {}).sys] || 'ระบบ') + (x.s === 'e' ? ' · ประมาณการ' : '') : x.s === 'm' ? 'กรอกมือ' : x.empty ? 'ยังว่าง' : 'N/A';
         h += '<tr class="' + (x.g ? '' : 'km-na') + '"><td class="mu">' + k.no + '</td><td>' + esc(k.name) + '</td><td class="r"><b>' + fv(k, x.v) + '</b></td><td class="r mu">' + (k.th ? fv(k, k.th[0]) : 'รอ Baseline') + '</td><td>' + chip(x.g || (x.v != null && !k.th ? 'รอ' : null)) + '</td>' +
-          '<td class="r ' + dt.c + '">' + dt.t + '</td><td><span class="km-src ' + x.s + (x.empty ? ' em' : '') + '">' + esc(src) + '</span></td><td class="r mu">' + (x.g ? (x.ew * 100).toFixed(1) + '%' : '–') + '</td></tr>';
+          '<td class="r ' + dt.c + '">' + dt.t + '</td><td><span class="km-src ' + x.s + (x.empty ? ' em' : '') + '">' + esc(src) + '</span></td><td class="r mu">' + (x.g ? (x.ew * 100).toFixed(2) + '%' : '–') + '</td></tr>';
       });
     });
     h += '</tbody></table></div></section>';
     /* แนวโน้ม + ความพร้อมข้อมูล */
-    h += '<section class="km-two"><div class="km-sec"><h3>คะแนนแผนกรายเดือน</h3><p class="rep-note">เส้นประ = เป้าหมาย ' + c.target.toFixed(2) + ' · จุดทึบ = ปิดงวดแล้ว · จุดโปร่ง = ยังไม่ปิดงวด (คิดจาก KPI ที่มีผล)</p>' + (trend ? trendSvg(c, trend) : '<p class="rep-note">กำลังคำนวณ…</p>') + '</div>' +
+    h += '<section class="km-two"><div class="km-sec"><h3>คะแนน 11 ด้านรายเดือน</h3><p class="rep-note">เต็ม 4 · ตั้งแต่ ' + esc(mLabel(START)) + ' · * = ยังไม่ปิดงวด · สี: น้ำเงินเข้ม ≥ 3.5 · ฟ้า ≥ 2.5 · เหลือง ≥ 1.5 · แดง &lt; 1.5</p>' + (trend ? heatHtml(c, trend) : '<p class="rep-note">กำลังคำนวณ…</p>') + '</div>' +
       '<div class="km-sec"><h3>แหล่งข้อมูล ' + esc(mShort(m)) + '</h3>' + srcList(c, R) + '</div></section>';
     h += '<p class="rep-note">คะแนนต่อเกรด A = 4 · B = 3 · C = 2 · D = 1 · F = 0 · N/A ไม่นับ เกลี่ยน้ำหนักภายในด้าน → หน่วยงาน → ส่วนงาน · ค่าที่ใช้ตัดเกรดปัดทศนิยม 2 ตำแหน่ง · #1–3 ใช้ Vehicle P&amp;L ก่อน ถ้ายังไม่มีผลใช้ Car Performance (ประมาณการ)</p>';
     $('kmBody').innerHTML = h;
@@ -320,6 +323,12 @@
       delete LIVE[m];
       saveKpim(function (x) { if (x[m]) delete x[m].snap; return x; }, 'เปิดงวด ' + mLabel(m) + ' แล้ว').then(function (ok) { if (ok !== false) UI.confirm = null; render(); });
     };
+  }
+  function hcls(v) { return v == null ? 'na' : v >= 3.5 ? 'a' : v >= 2.5 ? 'b' : v >= 1.5 ? 'c' : 'f'; }
+  function heatHtml(c, tr) {
+    var h = '<div class="rep-tw"><table class="km-heat"><thead><tr><th>ด้าน</th>' + tr.map(function (p) { return '<th>' + esc(mShort(p.m)) + (p.closed ? '' : '*') + '</th>'; }).join('') + '</tr></thead><tbody>';
+    dimsOf(c).forEach(function (d) { h += '<tr><td>' + esc(d.name.replace(/^ด้าน/, '')) + '</td>' + tr.map(function (p) { var v = (p.g || {})[d.id]; return '<td class="' + hcls(v) + '">' + f2(v) + '</td>'; }).join('') + '</tr>'; });
+    return h + '<tr class="tot"><td>รวมแผนก</td>' + tr.map(function (p) { return '<td class="' + hcls(p.t) + '">' + f2(p.t) + (p.gd ? ' ' + p.gd : '') + '</td>'; }).join('') + '</tr></tbody></table></div>';
   }
   function trendSvg(c, tr) {
     var W = 460, H = 210, x0 = 40, x1 = W - 20, y = function (v) { return 175 - (Math.max(0, Math.min(4, v)) / 4) * 150; };
@@ -352,13 +361,14 @@
   /* ---------- กรอกผลเอง (เดือนที่เลือก + เดือนก่อนสำหรับเทียบ) ---------- */
   function parseIn(t) { t = String(t).replace(/[,%\s]/g, ''); if (t === '') return { e: 1 }; if (/^n\/?a$/i.test(t)) return { v: 'NA' }; if (/^-?\d*\.?\d+$/.test(t) && isFinite(+t)) return { v: +t }; return { bad: 1 }; }
   function renderIn(c, m, R, P) {
-    var pm = mAdd(m, -1), closed = !!R.closed, pClosed = !!P.closed;
+    var pm = mAdd(m, -1), closed = !!R.closed, pNone = pm < START, pClosed = !!P.closed || pNone;
     var man = (PV.kpim[m] && PV.kpim[m].man) || {}, pman = (PV.kpim[pm] && PV.kpim[pm].man) || {};
     if (!UI.draft || UI.draft.m !== m) UI.draft = { m: m, v: clone(man), p: clone(pman) };
     var D = UI.draft.v, Dp = UI.draft.p, lv = R.live || {}, plv = P.live || {};
     var manual = c.kpis.filter(function (k) { return !k.auto; });
     var autoMiss = c.kpis.filter(function (k) { return k.auto && ((!closed && (!lv[k.no] || man[k.no] !== undefined)) || (!pClosed && (!plv[k.no] || pman[k.no] !== undefined))); });
     function prevCell(k) {
+      if (pNone) return '<span class="r mu">–</span>';
       if (pClosed || (k.auto && plv[k.no] && Dp[k.no] === undefined)) { var pv = P.k[k.no]; return '<span class="r mu" title="' + (pClosed ? 'ปิดงวดแล้ว' : 'ผลจากระบบ') + '">' + (pv && pv.v != null ? fv(k, pv.v) : 'N/A') + '</span>'; }
       var d = Dp[k.no];
       return '<input class="km-pv" inputmode="decimal" data-pv="' + k.no + '" value="' + esc(d === 'NA' ? 'N/A' : typeof d === 'number' ? String(d) : '') + '" placeholder="ว่าง" aria-label="ผล ' + esc(mShort(pm)) + ' ' + esc(k.name) + '">';
@@ -374,8 +384,8 @@
     var empty = manual.filter(function (k) { return D[k.no] === undefined; }).length;
     var h = closed ? '<div class="km-confirm"><div><b>' + esc(mLabel(m, 1)) + ' ปิดงวดแล้ว</b><p>แก้ผลเดือนนี้ไม่ได้ ต้องเปิดงวดก่อน (ปุ่ม "เปิดงวดเพื่อแก้ไข" ด้านบน)' + (pClosed ? '' : ' · ยังกรอกผล ' + esc(mShort(pm)) + ' ย้อนหลังได้') + '</p></div></div>' : '';
     h += '<div class="km-th"><p class="rep-note">พิมพ์ตัวเลขตามหน่วยของ KPI (% พิมพ์ 95.5) · ติ๊ก N/A = ไม่นับ เกลี่ยน้ำหนักให้ · เว้นว่างนับเป็น N/A · ยังว่าง <b class="bad">' + empty + '</b> ตัว<br>' +
-      'คอลัมน์ <b>' + esc(mShort(pm)) + '</b> กรอกย้อนหลังเพื่อใช้เทียบเดือนได้ (พิมพ์ N/A ได้)' + (pClosed ? ' · ' + esc(mShort(pm)) + ' ปิดงวดแล้ว แก้ไม่ได้' : '') + '</p>' +
-      (!closed ? '<button type="button" class="btn sec" id="kmCopy">คัดลอกจาก ' + esc(mShort(pm)) + '</button>' : '') + '</div>';
+      (pNone ? 'เดือนนี้เป็นเดือนแรกที่ใช้จริง ไม่มีเดือนก่อนให้เทียบ' : 'คอลัมน์ <b>' + esc(mShort(pm)) + '</b> กรอกย้อนหลังเพื่อใช้เทียบเดือนได้ (พิมพ์ N/A ได้)' + (pClosed ? ' · ' + esc(mShort(pm)) + ' ปิดงวดแล้ว แก้ไม่ได้' : '')) + '</p>' +
+      (!closed && !pNone ? '<button type="button" class="btn sec" id="kmCopy">คัดลอกจาก ' + esc(mShort(pm)) + '</button>' : '') + '</div>';
     var grp = null;
     var hd = '<div class="km-ir km-ih"><span>#</span><span>KPI</span><span>' + esc(mShort(m)) + '</span><span>N/A</span><span>เกรด</span><span class="r">' + esc(mShort(pm)) + '</span></div>';
     h += '<div class="km-in">' + hd;
@@ -460,7 +470,7 @@
     var bx = W - 40 - 560;
     s += '<rect x="' + bx + '" y="18" width="560" height="86" rx="14" fill="' + (P.th === 'light' ? '#fff' : P.panel) + '" stroke="' + (P.th === 'light' ? '#0b2a5b' : P.gold) + '" stroke-opacity="' + (P.th === 'navy' ? 0 : 0.8) + '" stroke-width="2"/>' +
       '<rect x="' + (bx + 14) + '" y="30" width="118" height="30" rx="15" fill="' + (P.th === 'light' ? '#0b2a5b' : P.gold) + '"/>' + tx(bx + 73, 51, 'MONTHLY', 16, 800, P.th === 'light' ? '#fff' : '#040b22', 'middle') +
-      tx(bx + 546, 56, mLabel(m, 1), 28, 800, P.ink, 'end') + tx(bx + 14, 92, 'เทียบ ' + mLabel(mAdd(m, -1), 1), 18, 500, P.mut) + tx(bx + 546, 92, R.closed ? 'ปิดงวดแล้ว ' + R.closed : 'ยังไม่ปิดงวด', 18, 600, R.closed ? P.gold : P.mut, 'end');
+      tx(bx + 546, 56, mLabel(m, 1), 28, 800, P.ink, 'end') + tx(bx + 14, 92, mAdd(m, -1) < START ? 'เดือนแรกที่ใช้จริง' : 'เทียบ ' + mLabel(mAdd(m, -1), 1), 18, 500, P.mut) + tx(bx + 546, 92, R.closed ? 'ปิดงวดแล้ว ' + R.closed : 'ยังไม่ปิดงวด', 18, 600, R.closed ? P.gold : P.mut, 'end');
     return s + '<rect x="0" y="120" width="' + W + '" height="4" fill="' + P.gold + '"/>';
   }
   function svgFoot(P, W, H, note) { return tx(40, H - 22, fitS(note, 16, W - 420), 16, 400, P.mut) + tx(W - 40, H - 22, 'Fleet Planning', 28, 800, P.gold, 'end', 'font-style="italic"'); }
@@ -477,16 +487,16 @@
     var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · แผนก Fleet Planning', 'สรุปภาพรวม', m, R), n = cnts(c, R);
     var t = R.t, d = dlt(P, t != null && Pp.t != null ? t - Pp.t : null);
     s += pnl(P, 40, 150, 700, 470) + ring(P, 210, 330, 120, t, 26) + tx(210, 335, t == null ? 'N/A' : t.toFixed(2), 64, 800, P.ink, 'middle') + tx(210, 375, 'เต็ม 4', 22, 500, P.mut, 'middle');
-    s += tx(370, 215, 'คะแนนรวมแผนก', 24, 600, P.mut) + (R.gd ? gchip(370, 300, R.gd, 70) : '') + tx(R.gd ? 470 : 370, 290, t == null ? 'N/A' : Math.round(t / 4 * 100) + '%', 64, 800, P.ink) +
+    s += tx(370, 215, 'คะแนนรวมแผนก', 24, 600, P.mut) + (R.gd ? gchip(370, 300, R.gd, 70) : '') + tx(R.gd ? 470 : 370, 290, t == null ? 'N/A' : (t / 4 * 100).toFixed(2) + '%', 64, 800, P.ink) +
       tx(370, 350, d.t + ' จาก ' + mShort(mAdd(m, -1)), 26, 700, d.c) + tx(370, 392, 'เป้าหมาย ' + c.target.toFixed(2) + (t != null ? (t >= c.target ? ' · ถึงเป้า' : ' · ต่ำกว่าเป้า ' + (c.target - t).toFixed(2)) : ''), 22, 500, t != null && t < c.target ? P.bad : P.mut) +
       tx(80, 520, 'KPI ที่มีผล ' + n.have + '/' + c.kpis.length + ' · N/A (ไม่นับ) ' + (c.kpis.length - n.have), 22, 500, P.ink);
     var gx = 80, gw = 620; 'ABCDF'.split('').forEach(function (g) { if (!n[g]) return; var w = n[g] / Math.max(1, n.have) * gw; s += '<rect x="' + gx + '" y="548" width="' + w + '" height="40" fill="' + GC[g] + '"/>' + (w > 50 ? tx(gx + w / 2, 576, g + ' ' + n[g], 20, 700, '#fff', 'middle') : ''); gx += w; });
     unitsOf(c).forEach(function (u, i) {
       var x = 770 + (i % 2) * 565, y = 150 + Math.floor(i / 2) * 240, v = R.g[u.id], pv = Pp.g[u.id], dd = dlt(P, v != null && pv != null ? v - pv : null), ks = c.kpis.filter(function (k) { return k.unitG === u; }), hv = ks.filter(function (k) { return R.k[k.no] && R.k[k.no].g; }).length;
       s += pnl(P, x, y, 545, 220) + tx(x + 28, y + 42, u.sec.name, 18, 600, P.gold) + tx(x + 28, y + 80, fitS(u.name, 26, 490), 26, 700, P.ink) +
-        tx(x + 28, y + 150, v == null ? 'N/A' : v.toFixed(2), 56, 800, P.ink) + tx(x + 175, y + 150, '/ 4' + (v != null ? ' · ' + Math.round(v / 4 * 100) + '%' : ''), 22, 500, P.mut) + tx(x + 517, y + 150, dd.t, 22, 700, dd.c, 'end') +
+        tx(x + 28, y + 150, v == null ? 'N/A' : v.toFixed(2), 56, 800, P.ink) + tx(x + 175, y + 150, '/ 4' + (v != null ? ' · ' + (v / 4 * 100).toFixed(2) + '%' : ''), 22, 500, P.mut) + tx(x + 517, y + 150, dd.t, 22, 700, dd.c, 'end') +
         '<rect x="' + (x + 28) + '" y="' + (y + 168) + '" width="489" height="10" rx="5" fill="' + P.trk + '"/>' + (v != null ? '<rect x="' + (x + 28) + '" y="' + (y + 168) + '" width="' + (489 * v / 4) + '" height="10" rx="5" fill="' + P.bar + '"/>' : '') +
-        tx(x + 28, y + 205, 'มีผล ' + hv + '/' + ks.length + ' KPI · น้ำหนักในแผนก ' + Math.round(u.sec.w * u.w * 100) + '%', 18, 400, P.mut);
+        tx(x + 28, y + 205, 'มีผล ' + hv + '/' + ks.length + ' KPI · น้ำหนักในแผนก ' + (u.sec.w * u.w * 100).toFixed(2) + '%', 18, 400, P.mut);
     });
     s += tx(40, 668, c.groups.filter(function (g) { return g.kpis; }).length + ' ด้าน', 26, 700, P.ink);
     dimsOf(c).forEach(function (dm, i) {
@@ -514,10 +524,27 @@
       s += '<line x1="40" x2="' + (W - 40) + '" y1="' + (y + rh) + '" y2="' + (y + rh) + '" stroke="' + P.trk + '"/>' +
         tx(56, yy, k.no, fs, 500, P.mut) + tx(110, yy, fitS(k.name, fs, 960), fs, 500, col) + tx(1200, yy, fv(k, x.v), fs, 700, col, 'end') + tx(1400, yy, k.th ? fv(k, k.th[0]) : 'รอ', fs, 400, P.mut, 'end') +
         (x.g ? '<rect x="1470" y="' + (y + rh * 0.14) + '" width="' + rh * 1.1 + '" height="' + rh * 0.72 + '" rx="6" fill="' + GC[x.g] + '"/>' + tx(1470 + rh * 0.55, yy, x.g, fs, 800, '#fff', 'middle') : tx(1470, yy, 'N/A', fs, 500, P.mut)) +
-        tx(1720, yy, dt.t, fs, 600, dt.c === 'up' ? P.good : dt.c === 'dn' ? P.bad : P.mut, 'end') + tx(1864, yy, x.g ? (x.ew * 100).toFixed(1) + '%' : '–', fs, 400, P.mut, 'end');
+        tx(1720, yy, dt.t, fs, 600, dt.c === 'up' ? P.good : dt.c === 'dn' ? P.bad : P.mut, 'end') + tx(1864, yy, x.g ? (x.ew * 100).toFixed(2) + '%' : '–', fs, 400, P.mut, 'end');
       y += rh;
     });
     return s + svgFoot(P, W, H, NOTE + ' · น้ำหนัก = น้ำหนักจริงในแผนกหลังตัด N/A') + '</svg>';
+  }
+  function hcol(P, v) { return v == null ? P.trk : v >= 3.5 ? '#123f8c' : v >= 2.5 ? '#6e93d6' : v >= 1.5 ? '#d4a72c' : '#b8334a'; }
+  /* ตารางสี 11 ด้าน × เดือน (+ แถวรวมแผนก) แทนกราฟคะแนนแผนกรายเดือน */
+  function heatSvg(P, x, y, w, h, c, tr, fs) {
+    var ds = dimsOf(c), rows = ds.length + 1, lw = Math.min(300, w * 0.36), hh = fs * 1.9, rh = (h - hh) / rows, cw = (w - lw) / Math.max(1, tr.length), s = '';
+    tr.forEach(function (p, j) { s += tx(x + lw + cw * j + cw / 2, y + hh * 0.7, mShort(p.m) + (p.closed ? '' : '*'), fs, 700, P.mut, 'middle'); });
+    ds.concat([null]).forEach(function (d, i) {
+      var yy = y + hh + i * rh, tot = !d;
+      s += tx(x + 6, yy + rh * 0.64, fitS(tot ? 'รวมแผนก' : d.name.replace(/^ด้าน/, ''), fs, lw - 14), fs, tot ? 800 : 500, P.ink);
+      tr.forEach(function (p, j) {
+        var v = tot ? p.t : (p.g || {})[d.id], cx = x + lw + cw * j;
+        s += '<rect x="' + (cx + 3) + '" y="' + (yy + 3) + '" width="' + (cw - 6) + '" height="' + (rh - 6) + '" rx="6" fill="' + hcol(P, v) + '"/>' +
+          tx(cx + cw / 2, yy + rh * 0.64, v == null ? 'N/A' : v.toFixed(2) + (tot && p.gd ? ' ' + p.gd : ''), fs, tot ? 800 : 700, v == null ? P.mut : '#fff', 'middle');
+      });
+      if (tot) s += '<line x1="' + x + '" x2="' + (x + w) + '" y1="' + (yy + 1) + '" y2="' + (yy + 1) + '" stroke="' + P.gold + '" stroke-width="2"/>';
+    });
+    return s;
   }
   function trendChart(P, x, y, w, h, c, tr, fs) {
     fs = fs || 20; var x0 = x + 60, x1 = x + w - 30, yb = y + h - 50, yt = y + 20, Y = function (v) { return yb - Math.max(0, Math.min(4, v)) / 4 * (yb - yt); }, s = '';
@@ -534,8 +561,8 @@
     return s;
   }
   function svgTrend(P, A, c, m, R, Pp, tr) {
-    var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · แนวโน้มและ KPI ที่ไม่ผ่าน', 'คะแนนแผนก 6 เดือน · KPI เกรด F และ D', m, R);
-    s += pnl(P, 40, 150, 900, 830) + tx(72, 200, 'คะแนนแผนกรายเดือน', 28, 700, P.ink) + tx(72, 234, 'จุดทึบ = ปิดงวดแล้ว · จุดโปร่ง = ยังไม่ปิดงวด', 18, 400, P.mut) + trendChart(P, 50, 260, 880, 680, c, tr, 22);
+    var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · 11 ด้านรายเดือนและ KPI ที่ไม่ผ่าน', 'คะแนน 11 ด้านรายเดือน · KPI เกรด F และ D', m, R);
+    s += pnl(P, 40, 150, 900, 830) + tx(72, 200, 'คะแนน 11 ด้านรายเดือน (เต็ม 4)', 28, 700, P.ink) + tx(72, 234, 'ตั้งแต่ ' + mLabel(START) + ' · * = ยังไม่ปิดงวด', 18, 400, P.mut) + heatSvg(P, 64, 252, 852, 704, c, tr, 20);
     var bad = c.kpis.filter(function (k) { var x = R.k[k.no]; return x && (x.g === 'F' || x.g === 'D'); }).sort(function (a, b) { return R.k[a.no].p - R.k[b.no].p || a.no - b.no; });
     s += pnl(P, 970, 150, 910, 830) + tx(1002, 200, 'KPI ที่ไม่ผ่าน (F) และเกือบไม่ผ่าน (D) · ' + bad.length + ' ตัว', 28, 700, P.ink);
     var rh = Math.min(64, 740 / Math.max(1, bad.length)), y = 230;
@@ -561,11 +588,11 @@
     var cw = (W - 80 - 4 * 16) / 5;
     cards.forEach(function (cd, i) {
       var x = 40 + i * (cw + 16), y = 144;
-      s += pnl(P, x, y, cw, 176) + '<rect x="' + x + '" y="' + y + '" width="' + cw + '" height="6" rx="3" fill="' + P.gold + '"/>' + tx(x + 22, y + 42, fitS(cd.l, 19, cw - 44), 19, 600, P.mut) +
-        tx(x + 22, y + 112, cd.v, 54, 800, cd.bad ? P.bad : P.ink) + tx(x + 30 + cd.v.length * 32, y + 112, cd.u, 22, 500, P.mut) + (cd.g ? gchip(x + cw - 78, y + 112, cd.g, 56) : '') +
-        (cd.d ? tx(x + 22, y + 152, cd.d.t + ' จาก ' + mShort(mAdd(m, -1)), 20, 700, cd.d.c) : tx(x + 22, y + 152, fitS(cd.sub, 18, cw - 44), 18, 500, P.mut));
+      s += pnl(P, x, y, cw, 150) + '<rect x="' + x + '" y="' + y + '" width="' + cw + '" height="6" rx="3" fill="' + P.gold + '"/>' + tx(x + 22, y + 42, fitS(cd.l, 19, cw - 44), 19, 600, P.mut) +
+        tx(x + 22, y + 98, cd.v, 50, 800, cd.bad ? P.bad : P.ink) + tx(x + 30 + cd.v.length * 30, y + 98, cd.u, 22, 500, P.mut) + (cd.g ? gchip(x + cw - 74, y + 98, cd.g, 50) : '') +
+        (cd.d ? tx(x + 22, y + 134, (mAdd(m, -1) < START ? 'เดือนแรกที่ใช้จริง' : cd.d.t + ' จาก ' + mShort(mAdd(m, -1))), 19, 700, mAdd(m, -1) < START ? P.mut : cd.d.c) : tx(x + 22, y + 134, fitS(cd.sub, 18, cw - 44), 18, 500, P.mut));
     });
-    var gx = [40, 972], gy = [340, 668], gw = 908, gh = 312;
+    var gx = [40, 972], gy = [310, 626], gw = 908, gh = 300, gh2 = 404;
     /* (1) คะแนนรายหน่วยงาน */
     s += pnl(P, gx[0], gy[0], gw, gh) + tx(gx[0] + 26, gy[0] + 40, 'คะแนนรายหน่วยงาน (เต็ม 4)', 24, 700, P.ink);
     unitsOf(c).forEach(function (u, i) {
@@ -581,13 +608,13 @@
     ds.forEach(function (dm, i) {
       var v = R.g[dm.id], x = gx[1] + 30 + i * bw2, hb = 170, yb = gy[0] + 250, bh = v == null ? 0 : hb * v / 4, col = v == null ? P.trk : v >= 3.5 ? '#123f8c' : v >= 2.5 ? '#6e93d6' : v >= 1.5 ? '#d4a72c' : '#b8334a';
       s += '<rect x="' + (x + 8) + '" y="' + (yb - hb) + '" width="' + (bw2 - 16) + '" height="' + hb + '" rx="6" fill="' + P.trk + '"/>' + (bh ? '<rect x="' + (x + 8) + '" y="' + (yb - bh) + '" width="' + (bw2 - 16) + '" height="' + bh + '" rx="6" fill="' + col + '"/>' : '') +
-        tx(x + bw2 / 2, yb - bh - 8, v == null ? 'N/A' : v.toFixed(1), 16, 700, P.ink, 'middle');
+        tx(x + bw2 / 2, yb - bh - 8, v == null ? 'N/A' : v.toFixed(2), 15, 700, P.ink, 'middle');
       wrapS(dm.name.replace(/^ด้าน/, ''), 13, bw2 - 4, 2).forEach(function (l, j) { s += tx(x + bw2 / 2, yb + 22 + j * 16, l, 13, 500, P.mut, 'middle'); });
     });
     s += '<line x1="' + (gx[1] + 30) + '" x2="' + (gx[1] + gw - 30) + '" y1="' + (gy[0] + 250 - 170 * c.target / 4) + '" y2="' + (gy[0] + 250 - 170 * c.target / 4) + '" stroke="' + P.gold + '" stroke-width="2" stroke-dasharray="6 5"/>';
     /* (3) สัดส่วนเกรด + แย่สุด 3 */
-    s += pnl(P, gx[0], gy[1], gw, gh) + tx(gx[0] + 26, gy[1] + 40, 'สัดส่วนเกรด KPI ที่มีผล · แย่สุด 3 อันดับ', 24, 700, P.ink);
-    var cx = gx[0] + 160, cy = gy[1] + 160, rr = 84, a0 = -Math.PI / 2;
+    s += pnl(P, gx[0], gy[1], gw, gh2) + tx(gx[0] + 26, gy[1] + 40, 'สัดส่วนเกรด KPI ที่มีผล · แย่สุด 3 อันดับ', 24, 700, P.ink);
+    var cx = gx[0] + 170, cy = gy[1] + 200, rr = 100, a0 = -Math.PI / 2;
     'ABCDF'.split('').forEach(function (g) {
       if (!n[g]) return; var a1 = a0 + n[g] / Math.max(1, n.have) * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0;
       if (n[g] === n.have) s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rr + '" fill="none" stroke="' + GC[g] + '" stroke-width="36"/>';
@@ -595,15 +622,15 @@
       a0 = a1;
     });
     s += tx(cx, cy + 4, n.have, 40, 800, P.ink, 'middle') + tx(cx, cy + 32, 'KPI', 18, 500, P.mut, 'middle');
-    'ABCDF'.split('').forEach(function (g, i) { s += '<rect x="' + (gx[0] + 30 + i * 58) + '" y="' + (gy[1] + 284) + '" width="14" height="14" rx="3" fill="' + GC[g] + '"/>' + tx(gx[0] + 50 + i * 58, gy[1] + 297, g + ' ' + n[g], 15, 600, P.ink); });
+    'ABCDF'.split('').forEach(function (g, i) { s += '<rect x="' + (gx[0] + 30 + i * 58) + '" y="' + (gy[1] + 358) + '" width="14" height="14" rx="3" fill="' + GC[g] + '"/>' + tx(gx[0] + 50 + i * 58, gy[1] + 371, g + ' ' + n[g], 15, 600, P.ink); });
     var wk = worst(c, R, 3);
     if (!wk.length) s += tx(gx[0] + 330, gy[1] + 120, 'ไม่มี KPI เกรด D หรือ F', 22, 500, P.mut);
     wk.forEach(function (k, i) {
-      var x = R.k[k.no], y = gy[1] + 82 + i * 76;
+      var x = R.k[k.no], y = gy[1] + 90 + i * 100;
       s += gchip(gx[0] + 330, y + 40, x.g, 44) + tx(gx[0] + 392, y + 22, fitS(k.no + '  ' + k.name, 19, 480), 19, 600, P.ink) + tx(gx[0] + 392, y + 50, fv(k, x.v) + ' · เกณฑ์ A ' + (k.th ? fv(k, k.th[0]) : 'รอ'), 17, 500, P.mut);
     });
     /* (4) แนวโน้ม */
-    s += pnl(P, gx[1], gy[1], gw, gh) + tx(gx[1] + 26, gy[1] + 40, 'คะแนนแผนก 6 เดือน (แกน 0–4)', 24, 700, P.ink) + trendChart(P, gx[1], gy[1] + 46, gw, gh - 52, c, tr, 17);
+    s += pnl(P, gx[1], gy[1], gw, gh2) + tx(gx[1] + 26, gy[1] + 40, 'คะแนน 11 ด้านรายเดือน (เต็ม 4) · * = ยังไม่ปิดงวด', 24, 700, P.ink) + heatSvg(P, gx[1] + 20, gy[1] + 52, gw - 40, gh2 - 66, c, tr, 15);
     return s + svgFoot(P, W, H, NOTE + ' · ผลต่าง: เขียว = ดีขึ้น แดง = แย่ลง') + '</svg>';
   }
   function slidesOf(th, A, c, m, R, Pp, tr, pick) {
@@ -697,7 +724,7 @@
         var x = R.k[k.no], pv = Pp.k[k.no] || {}, dt = dTxt(k, x.v, pv.v);
         rows.push([{ text: String(k.no), options: { color: mut } }, { text: k.name, options: { color: x.g ? ink : mut } }, { text: fv(k, x.v), options: { bold: true, align: 'right', color: ink } }, { text: k.th ? fv(k, k.th[0]) : 'รอ', options: { align: 'right', color: mut } },
           { text: x.g || 'N/A', options: { bold: true, align: 'center', color: x.g ? 'FFFFFF' : mut, fill: x.g ? { color: hex(GC[x.g]) } : undefined } },
-          { text: dt.t, options: { align: 'right', color: dt.c === 'up' ? hex(P.good) : dt.c === 'dn' ? hex(P.bad) : mut } }, { text: x.g ? (x.ew * 100).toFixed(1) + '%' : '–', options: { align: 'right', color: mut } }]);
+          { text: dt.t, options: { align: 'right', color: dt.c === 'up' ? hex(P.good) : dt.c === 'dn' ? hex(P.bad) : mut } }, { text: x.g ? (x.ew * 100).toFixed(2) + '%' : '–', options: { align: 'right', color: mut } }]);
       });
     }); });
     /* ความสูงแถวจริง ≈ ขนาดตัวอักษร × 1.35 + ขอบบน/ล่าง → เลือกขนาดตัวอักษรให้ทั้งตารางอยู่ในพื้นที่ 1.12–6.95 นิ้ว (กันตกขอบล่าง) */
@@ -709,8 +736,8 @@
   /* ---------- ตั้งค่า ---------- */
   function renderSet(c) {
     var o = PV.cfg || {};
-    function sumTxt(list) { var s = list.reduce(function (a, x) { return a + x.w; }, 0); return Math.abs(s - 1) < 1e-4 ? '<span class="km-ok">✓ 100%</span>' : '<span class="km-warn">⚠ รวม ' + Math.round(s * 1000) / 10 + '%</span>'; }
-    function wIn(id, w) { return '<input class="km-w" data-w="' + id + '" inputmode="decimal" value="' + Math.round(w * 1000) / 10 + '" aria-label="น้ำหนัก %">'; }
+    function sumTxt(list) { var s = list.reduce(function (a, x) { return a + x.w; }, 0); return Math.abs(s - 1) < 1e-4 ? '<span class="km-ok">✓ 100.00%</span>' : '<span class="km-warn">⚠ รวม ' + Math.round(s * 1000) / 10 + '%</span>'; }
+    function wIn(id, w) { return '<input class="km-w" data-w="' + id + '" inputmode="decimal" value="' + (w * 100).toFixed(2) + '" aria-label="น้ำหนัก %">'; }
     var h = '<p class="rep-note">แก้น้ำหนัก (%) และเกณฑ์ A–D ได้ทุกระดับ · น้ำหนักในกลุ่มเดียวกันต้องรวม 100% · ค่าเริ่มต้นตาม KPI Fleet Planning v3 · เดือนที่ปิดงวดแล้วไม่เปลี่ยนตาม</p>';
     h += '<div class="km-setg"><label>เกรดรวมแผนก A ≥ <input class="km-w" data-gr="0" value="' + c.grade[0] + '"></label><label>B ≥ <input class="km-w" data-gr="1" value="' + c.grade[1] + '"></label><label>C ≥ <input class="km-w" data-gr="2" value="' + c.grade[2] + '"></label><label>D ≥ <input class="km-w" data-gr="3" value="' + c.grade[3] + '"></label><label>เป้าหมาย (เส้นประ) <input class="km-w" data-tg="1" value="' + c.target + '"></label></div>';
     h += '<div class="rep-tw"><table class="rep-t km-t km-set"><thead><tr><th>ระดับ / KPI</th><th class="r">น้ำหนัก %</th><th>A</th><th>B</th><th>C</th><th>D</th><th>ทิศทาง</th><th>ตรวจ</th></tr></thead><tbody>';
@@ -723,7 +750,7 @@
           h += '<tr class="km-l3"><td>' + esc(d.name) + '</td><td class="r">' + wIn(d.id, d.w) + '</td><td colspan="5"></td><td>' + sumTxt(d.kpis) + '</td></tr>';
           d.kpis.forEach(function (k) {
             h += '<tr><td><span class="mu">' + k.no + '</span> ' + esc(k.name) + ' <small class="mu">(' + unitTxt(k) + ')</small></td><td class="r">' + wIn('k' + k.no, k.w) + '</td>' +
-              (k.base ? '<td colspan="4">Baseline <input class="km-w" data-base="' + k.no + '" value="' + (k.baseVal == null ? '' : k.baseVal) + '" placeholder="รอ"> × ' + k.mult.map(function (x) { return Math.round(x * 100) + '%'; }).join(' / ') + (k.th ? ' = ' + k.th.map(function (x) { return fv(k, x); }).join(' / ') : '') + '</td>'
+              (k.base ? '<td colspan="4">Baseline <input class="km-w" data-base="' + k.no + '" value="' + (k.baseVal == null ? '' : k.baseVal) + '" placeholder="รอ"> × ' + k.mult.map(function (x) { return (x * 100).toFixed(2) + '%'; }).join(' / ') + (k.th ? ' = ' + k.th.map(function (x) { return fv(k, x); }).join(' / ') : '') + '</td>'
                 : [0, 1, 2, 3].map(function (i) { return '<td><input class="km-thi" data-th="' + k.no + '" data-i="' + i + '" value="' + (k.th ? k.th[i] : '') + '" aria-label="เกณฑ์ ' + 'ABCD'[i] + '"></td>'; }).join('')) +
               '<td>' + (k.dir > 0 ? 'สูง = ดี' : 'ต่ำ = ดี') + '</td><td></td></tr>';
           });
@@ -736,7 +763,7 @@
     $('kmSaveCfg').onclick = function () {
       var body = $('kmBody'), next = { w: {}, th: {}, base: {}, grade: [], target: c.target }, bad = null;
       function num(el) { var t = el.value.replace(/[,%\s]/g, ''); if (t === '' || !/^-?\d*\.?\d+$/.test(t)) { bad = bad || el; return null; } return +t; }
-      [].forEach.call(body.querySelectorAll('[data-w]'), function (el) { var v = num(el); if (v != null) next.w[el.dataset.w] = Math.round(v * 10) / 1000; });
+      [].forEach.call(body.querySelectorAll('[data-w]'), function (el) { var v = num(el); if (v != null) next.w[el.dataset.w] = Math.round(v * 100) / 10000; });
       [].forEach.call(body.querySelectorAll('[data-th]'), function (el) { var v = num(el), no = el.dataset.th; (next.th[no] = next.th[no] || [])[+el.dataset.i] = v; });
       [].forEach.call(body.querySelectorAll('[data-base]'), function (el) { if (el.value.trim() === '') return; var v = num(el); if (v != null) next.base[el.dataset.base] = v; });
       [].forEach.call(body.querySelectorAll('[data-gr]'), function (el) { next.grade[+el.dataset.gr] = num(el); });

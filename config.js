@@ -1,7 +1,7 @@
 /* NIMEX Fleet Hub — ทะเบียนระบบ
    เพิ่ม/ลบระบบได้ที่นี่ แล้วเพิ่มเลข HUB_V เพื่อล้างแคชผู้ชม
    ลำดับ ย้ายกลุ่ม ซ่อน/แสดง ชื่อกลุ่ม และจำนวนแถว ผู้ดูแลปรับเองได้ในโหมด #admin (ค่าที่บันทึกใน Sheet ของ Hub จะใช้แทนค่าในไฟล์นี้) */
-window.HUB_V = 27;
+window.HUB_V = 28;
 /* Apps Script ของ Hub (ลงท้าย /exec) ใช้เก็บค่าที่ผู้ดูแลตั้งให้ผู้ชมทุกคนเห็นเหมือนกัน */
 window.HUB_API = 'https://script.google.com/macros/s/AKfycbxQuPWvrty_9puGb3yPXoY6AlAlPNmAdW-ddAN-3lHIy8CCjJqDZcJhwx1b9fveZwlg/exec';
 window.HUB_STYLE = 'a';   /* หน้าตาเริ่มต้น: a = Navy Classic, b = Command Night */
@@ -229,6 +229,7 @@ window.HUB_PLAYBOOK = {
    grade = เกณฑ์เกรดคะแนนรวม (A ≥ 3.5 …) · target = เส้นเป้าหมายในกราฟ */
 window.HUB_KPIM = {
   grade: [3.5, 2.5, 1.5, 0.5], target: 2,
+  start: '2026-10',   /* เดือนแรกที่ใช้จริง (เจ้าของเริ่ม ต.ค. 2569) · ก่อนหน้านี้ไม่แสดง/ไม่เทียบ/ไม่อยู่ในกราฟ */
   tree: [
     { id: 's1', name: 'ส่วนงานบริหารจัดการรถกระจาย', w: 0.6, kids: [
       { id: 'u1', name: 'หน่วยงานบริหารจัดการรถ', w: 0.4, kids: [
