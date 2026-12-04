@@ -310,7 +310,7 @@
     });
     h += '</tbody></table></div></section>';
     /* แนวโน้ม + ความพร้อมข้อมูล */
-    h += '<section class="km-two"><div class="km-sec"><h3>คะแนน 11 ด้านรายเดือน</h3><p class="rep-note">เต็ม 4 · ตั้งแต่ ' + esc(mLabel(START)) + ' · * = ยังไม่ปิดงวด · สี: น้ำเงินเข้ม ≥ 3.5 · ฟ้า ≥ 2.5 · เหลือง ≥ 1.5 · แดง &lt; 1.5</p>' + (trend ? heatHtml(c, trend) : '<p class="rep-note">กำลังคำนวณ…</p>') + '</div>' +
+    h += '<section class="km-two"><div class="km-sec"><h3>คะแนน 11 ด้านรายเดือน</h3><p class="rep-note">เต็ม 4 · ตั้งแต่ ' + esc(mLabel(START)) + ' · เรียงตามคะแนน ' + esc(mShort(m)) + ' ดี → แย่ (N/A ล่างสุด) · * = ยังไม่ปิดงวด · สี: น้ำเงินเข้ม ≥ 3.5 · ฟ้า ≥ 2.5 · เหลือง ≥ 1.5 · แดง &lt; 1.5</p>' + (trend ? heatHtml(c, trend) : '<p class="rep-note">กำลังคำนวณ…</p>') + '</div>' +
       '<div class="km-sec"><h3>แหล่งข้อมูล ' + esc(mShort(m)) + '</h3>' + srcList(c, R) + '</div></section>';
     h += '<p class="rep-note">คะแนนต่อเกรด A = 4 · B = 3 · C = 2 · D = 1 · F = 0 · N/A ไม่นับ เกลี่ยน้ำหนักภายในด้าน → หน่วยงาน → ส่วนงาน · ค่าที่ใช้ตัดเกรดปัดทศนิยม 2 ตำแหน่ง · #1–3 ใช้ Vehicle P&amp;L ก่อน ถ้ายังไม่มีผลใช้ Car Performance (ประมาณการ)</p>';
     $('kmBody').innerHTML = h;
@@ -325,9 +325,17 @@
     };
   }
   function hcls(v) { return v == null ? 'na' : v >= 3.5 ? 'a' : v >= 2.5 ? 'b' : v >= 1.5 ? 'c' : 'f'; }
+  /* เรียงด้านตามคะแนนเดือนล่าสุดในตาราง (ดี → แย่) · N/A อยู่ล่างสุด · เท่ากันใช้ลำดับเดิม */
+  function dimsSorted(c, tr) {
+    var last = tr.length ? tr[tr.length - 1].g || {} : {};
+    return dimsOf(c).map(function (d, i) { return { d: d, i: i, v: last[d.id] }; }).sort(function (a, b) {
+      if (a.v == null && b.v == null) return a.i - b.i; if (a.v == null) return 1; if (b.v == null) return -1;
+      return b.v - a.v || a.i - b.i;
+    }).map(function (x) { return x.d; });
+  }
   function heatHtml(c, tr) {
     var h = '<div class="rep-tw"><table class="km-heat"><thead><tr><th>ด้าน</th>' + tr.map(function (p) { return '<th>' + esc(mShort(p.m)) + (p.closed ? '' : '*') + '</th>'; }).join('') + '</tr></thead><tbody>';
-    dimsOf(c).forEach(function (d) { h += '<tr><td>' + esc(d.name.replace(/^ด้าน/, '')) + '</td>' + tr.map(function (p) { var v = (p.g || {})[d.id]; return '<td class="' + hcls(v) + '">' + f2(v) + '</td>'; }).join('') + '</tr>'; });
+    dimsSorted(c, tr).forEach(function (d) { h += '<tr><td>' + esc(d.name.replace(/^ด้าน/, '')) + '</td>' + tr.map(function (p) { var v = (p.g || {})[d.id]; return '<td class="' + hcls(v) + '">' + f2(v) + '</td>'; }).join('') + '</tr>'; });
     return h + '<tr class="tot"><td>รวมแผนก</td>' + tr.map(function (p) { return '<td class="' + hcls(p.t) + '">' + f2(p.t) + (p.gd ? ' ' + p.gd : '') + '</td>'; }).join('') + '</tr></tbody></table></div>';
   }
   function trendSvg(c, tr) {
@@ -532,7 +540,7 @@
   function hcol(P, v) { return v == null ? P.trk : v >= 3.5 ? '#123f8c' : v >= 2.5 ? '#6e93d6' : v >= 1.5 ? '#d4a72c' : '#b8334a'; }
   /* ตารางสี 11 ด้าน × เดือน (+ แถวรวมแผนก) แทนกราฟคะแนนแผนกรายเดือน */
   function heatSvg(P, x, y, w, h, c, tr, fs) {
-    var ds = dimsOf(c), rows = ds.length + 1, lw = Math.min(300, w * 0.36), hh = fs * 1.9, rh = (h - hh) / rows, cw = (w - lw) / Math.max(1, tr.length), s = '';
+    var ds = dimsSorted(c, tr), rows = ds.length + 1, lw = Math.min(300, w * 0.36), hh = fs * 1.9, rh = (h - hh) / rows, cw = (w - lw) / Math.max(1, tr.length), s = '';
     tr.forEach(function (p, j) { s += tx(x + lw + cw * j + cw / 2, y + hh * 0.7, mShort(p.m) + (p.closed ? '' : '*'), fs, 700, P.mut, 'middle'); });
     ds.concat([null]).forEach(function (d, i) {
       var yy = y + hh + i * rh, tot = !d;
@@ -562,7 +570,7 @@
   }
   function svgTrend(P, A, c, m, R, Pp, tr) {
     var W = 1920, H = 1080, s = svgHead(P, A, W, H) + svgTop(P, A, W, 'KPI Monthly · 11 ด้านรายเดือนและ KPI ที่ไม่ผ่าน', 'คะแนน 11 ด้านรายเดือน · KPI เกรด F และ D', m, R);
-    s += pnl(P, 40, 150, 900, 830) + tx(72, 200, 'คะแนน 11 ด้านรายเดือน (เต็ม 4)', 28, 700, P.ink) + tx(72, 234, 'ตั้งแต่ ' + mLabel(START) + ' · * = ยังไม่ปิดงวด', 18, 400, P.mut) + heatSvg(P, 64, 252, 852, 704, c, tr, 20);
+    s += pnl(P, 40, 150, 900, 830) + tx(72, 200, 'คะแนน 11 ด้านรายเดือน (เต็ม 4)', 28, 700, P.ink) + tx(72, 234, 'ตั้งแต่ ' + mLabel(START) + ' · เรียงตามคะแนน ' + mShort(m) + ' ดี → แย่ · N/A ล่างสุด · * = ยังไม่ปิดงวด', 18, 400, P.mut) + heatSvg(P, 64, 252, 852, 704, c, tr, 20);
     var bad = c.kpis.filter(function (k) { var x = R.k[k.no]; return x && (x.g === 'F' || x.g === 'D'); }).sort(function (a, b) { return R.k[a.no].p - R.k[b.no].p || a.no - b.no; });
     s += pnl(P, 970, 150, 910, 830) + tx(1002, 200, 'KPI ที่ไม่ผ่าน (F) และเกือบไม่ผ่าน (D) · ' + bad.length + ' ตัว', 28, 700, P.ink);
     var rh = Math.min(64, 740 / Math.max(1, bad.length)), y = 230;
