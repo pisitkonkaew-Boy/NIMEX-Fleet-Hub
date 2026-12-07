@@ -160,11 +160,18 @@
     latest: function (w) { var mx = ''; w.__pickupA.state.trips.forEach(function (t) { if (t.dateKey && t.dateKey > mx) mx = t.dateKey; }); return mx || null; },
     metrics: { ontime: { name: 'เวลาเข้ารับ BKK OnTime', unit: '%', dir: 1 } },
     calc: function (w, key, a, b) {
-      var P = w.__pickupA, ts = P.state.trips.filter(function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; });
+      /* v33: ใช้ "แผนใหม่" เสมอ (ไม่ขึ้นกับแผนที่เลือกค้างไว้ในหน้า Pickup ของเบราว์เซอร์นั้น) · ถ่ายเที่ยวตามแผนใหม่ไว้ครั้งเดียวต่อชุดข้อมูล
+         ไม่มีแผนลูกค้าใน Sheet → ใช้แผนเดิม */
+      var P = w.__pickupA, src = P.state.trips, all = src;
+      if (P.withPlanMode && P.hasPlan && P.hasPlan()) {
+        if (!w.__hubNew || w.__hubNew.src !== src) { var nt = P.withPlanMode('new', function () { return P.state.trips.slice(); }); src = P.state.trips; w.__hubNew = { src: src, trips: nt }; }
+        all = w.__hubNew.trips;
+      }
+      var ts = all.filter(function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; });
       if (!ts.length) return null;
       var k = P.computeKPISet(ts), by = {};
       ts.forEach(function (t) { var n = P.dcShortLabel ? P.dcShortLabel(t.dcCode) : t.dcCode; (by[n] = by[n] || []).push(t); });
-      return { v: k.ontimePct * 100, n: [k.ontime, k.total], region: [], dc: Object.keys(by).map(function (n) { var x = P.computeKPISet(by[n]); return [n, x.ontimePct * 100, x.total]; }) };
+      return { v: k.ontimePct * 100, n: [k.ontime, k.total], note: all !== src ? 'แผนใหม่' : '', region: [], dc: Object.keys(by).map(function (n) { var x = P.computeKPISet(by[n]); return [n, x.ontimePct * 100, x.total]; }) };
     }
   };
 
