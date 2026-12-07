@@ -88,14 +88,18 @@
     var f = document.createElement('iframe'); f.title = s.repo; f.style.cssText = 'width:1400px;height:900px;border:0'; f.src = '/' + s.repo + '/#admin';
     host.appendChild(f);
     return new Promise(function (res) {
-      var t0 = Date.now(), loaded = 0;
+      var t0 = Date.now(), loaded = 0, ready0 = 0;
       f.addEventListener('load', function () { loaded = Date.now(); });
       (function poll() {
         var w = f.contentWindow, X = null;
         try { X = w && w.NX_IMPORT; if (X && X.ready()) return res({ w: w, f: f, X: X }); } catch (e) {}
-        /* หน้าโหลดเสร็จนานแล้วแต่ไม่มี NX_IMPORT = ระบบนี้ยังไม่รองรับการเติมจาก Hub */
-        if (loaded && !X && Date.now() - loaded > 20000) { f.remove(); return res({ err: 'ระบบนี้ยังไม่รองรับการเติมจาก Hub ให้เติมที่หน้าระบบเอง' }); }
-        if (Date.now() - t0 > 90000) { f.remove(); return res({ err: X ? 'เข้าโหมดผู้ดูแลของระบบนี้ไม่สำเร็จ (ตรวจว่าเข้าสู่ระบบที่ Hub แล้ว)' : 'โหลดหน้าระบบไม่สำเร็จ (เกิน 90 วินาที)' }); }
+        /* ตัดสินว่า "ยังไม่รองรับ" เมื่อหน้าโหลดเสร็จจริงแล้วเท่านั้น (หน้าจอ "กำลังโหลด…" ของระบบหายไปแล้ว 20 วินาที)
+           บางระบบโหลดข้อมูลเพิ่มก่อนเปิดหน้า เช่น Car Performance โหลดราคาน้ำมันจาก Fleet Card ก่อนจะมี NX_IMPORT */
+        var busyPage = false;
+        try { var bt = w && w.document.getElementById('boot'); busyPage = !!(bt && !bt.hidden && w.getComputedStyle(bt).display !== 'none'); } catch (e) {}
+        if (loaded && busyPage) ready0 = 0; else if (loaded && !ready0) ready0 = Date.now();
+        if (ready0 && !X && Date.now() - ready0 > 20000) { f.remove(); return res({ err: 'ระบบนี้ยังไม่รองรับการเติมจาก Hub ให้เติมที่หน้าระบบเอง' }); }
+        if (Date.now() - t0 > 150000) { f.remove(); return res({ err: X ? 'เข้าโหมดผู้ดูแลของระบบนี้ไม่สำเร็จ (ตรวจว่าเข้าสู่ระบบที่ Hub แล้ว)' : 'โหลดหน้าระบบไม่สำเร็จ (เกิน 150 วินาที)' }); }
         setTimeout(poll, 400);
       })();
     });
