@@ -891,7 +891,7 @@
     if (!acts.length) return s + T(W / 2, gy + gh / 2, 'ยังไม่มีงานแก้ไข · กำหนดได้ในศูนย์รายงาน › Action Plan', 22, 600, MUT, 'middle') + footer(W, H, '') + '</svg>';
     [['งาน / KPI', lx], ['ผู้รับผิดชอบ', lx + 470], ['สถานะ', lx + 680]].forEach(function (c) { s += T(c[1], gy + 40, c[0], 17, 700, MUT); });
     var a0 = acts.reduce(function (m, a) { return a.start < m ? a.start : m; }, t), a1 = acts.reduce(function (m, a) { return a.due > m ? a.due : m; }, t);
-    var st0 = monday(a0 < addD(t, -7) ? addD(t, -7) : a0), nW = Math.ceil((DT.diffD(st0, a1) + 1) / 7), monthly = nW > 12;
+    var st0 = monday(a0), nW = Math.ceil((DT.diffD(st0, a1) + 1) / 7), monthly = nW > 12;
     var cols = [];
     if (monthly) { var m = st0.slice(0, 8) + '01'; while (m <= a1) { cols.push({ a: m, b: monthEnd(m), l: TH_ML[pd(m).getMonth()] }); m = iso(new Date(pd(m).getFullYear(), pd(m).getMonth() + 1, 1)); } }
     else for (var i = 0; i < Math.max(nW, 4); i++) { var wa = addD(st0, i * 7), wb = addD(wa, 5); cols.push({ a: wa, b: addD(wa, 6), l: (pd(wa).getMonth() === pd(wb).getMonth() ? pd(wa).getDate() : dTh(wa)) + '–' + dTh(wb) }); }
@@ -910,7 +910,7 @@
     pg.forEach(function (r) {
       if (r.h) { s += '<rect x="' + (gx + 12) + '" y="' + (y + 4) + '" width="' + (gw - 24) + '" height="' + (rh - 8) + '" rx="8" fill="' + YEL + '" fill-opacity=".10"/>' + T(lx, y + rh * 0.66, fit('▸ ' + r.h, 17, gw - 120), 17, 800, YEL) + (r.up ? T(gx + gw - 30, y + rh * 0.66, r.up > 0 ? 'ดีขึ้นหลังเริ่มแก้ ▲' : 'ยังไม่ดีขึ้น ▼', 15, 700, r.up > 0 ? GREEN : RED, 'end') : ''); }
       else {
-        var a = r.a, st = STT[stOf(a)], b0 = X(a.start) + 2, b1 = Math.max(b0 + 14, X(addD(a.due, 1)) - 2), by = y + rh * 0.5 - 11;
+        var a = r.a, st = STT[stOf(a)], b0 = X(cols[0].a) + 2, b1 = Math.max(b0 + 14, X(addD(a.due, 1)) - 2), by = y + rh * 0.5 - 11;
         s += T(lx + 18, y + rh * 0.64, fit(a.title, 16, 440), 16, 600, INK) + T(lx + 470, y + rh * 0.64, fit(a.owner, 15, 200), 15, 400, SOFT) + chipS(lx + 680, y + rh * 0.5 - 13, st.t, st.c, 110, 13).s;
         s += '<rect x="' + b0.toFixed(0) + '" y="' + by.toFixed(0) + '" width="' + (b1 - b0).toFixed(0) + '" height="22" rx="11" fill="' + st.c + '" fill-opacity=".25" stroke="' + st.c + '"/>';
         var pc = a.status === 'done' ? 100 : a.pct || 0; if (pc) s += '<rect x="' + b0.toFixed(0) + '" y="' + by.toFixed(0) + '" width="' + ((b1 - b0) * pc / 100).toFixed(0) + '" height="22" rx="11" fill="' + st.c + '"/>';
@@ -1413,7 +1413,7 @@
     [['งานทั้งหมด ' + acts.length, INK], ['กำลังทำ ' + cnt.doing, CY], ['เสร็จ ' + cnt.done, GREEN], ['ล่าช้า ' + cnt.late, RED], ['ยังไม่เริ่ม ' + cnt.todo, MUT]].forEach(function (c, i) { tx(sl, c[0], 60 + i * 260, 146, 250, 50, { size: 24, bold: true, color: c[1] }); });
     if (!acts.length) { tx(sl, 'ยังไม่มีงานแก้ไข', 48, 500, 1824, 60, { color: MUT, align: 'center', size: 26 }); return NF(P, sl, ''); }
     var lx = 48, tl = 860, tr = 1872, a0 = acts.reduce(function (m, a) { return a.start < m ? a.start : m; }, t), a1 = acts.reduce(function (m, a) { return a.due > m ? a.due : m; }, t);
-    var st0 = monday(a0 < addD(t, -7) ? addD(t, -7) : a0), nW = Math.max(4, Math.min(12, Math.ceil((DT.diffD(st0, a1) + 1) / 7))), spanD = nW * 7, cw = (tr - tl) / nW;
+    var st0 = monday(a0), nW = Math.max(4, Math.min(12, Math.ceil((DT.diffD(st0, a1) + 1) / 7))), spanD = nW * 7, cw = (tr - tl) / nW;
     var X = function (d) { return tl + (tr - tl) * Math.max(0, Math.min(spanD, DT.diffD(st0, d))) / spanD; };
     tx(sl, 'งาน', lx + 10, 206, 400, 30, { size: 16, bold: true, color: MUT }); tx(sl, 'ผู้รับผิดชอบ', lx + 470, 206, 200, 30, { size: 16, bold: true, color: MUT }); tx(sl, 'สถานะ', lx + 680, 206, 120, 30, { size: 16, bold: true, color: MUT });
     for (var i = 0; i < nW; i++) { var wa = addD(st0, i * 7); tx(sl, dTh(wa) + '–' + dTh(addD(wa, 5)), tl + i * cw, 206, cw, 30, { size: 12, align: 'center', color: SOFT }); sl.addShape(P.ShapeType.line, { x: ix(tl + i * cw), y: ix(240), w: 0, h: ix(770), line: { color: TH === 'light' ? 'E3E8F0' : '2A4372', width: 0.75 } }); }
@@ -1423,7 +1423,7 @@
     pg.forEach(function (r) {
       if (r.h) { sl.addShape(P.ShapeType.rect, { x: ix(40), y: ix(y + 3), w: ix(1840), h: ix(rh - 6), fill: { color: hx(YEL), transparency: 85 }, line: { color: hx(YEL), transparency: 100 } }); tx(sl, '▸ ' + r.h, lx + 10, y, 1400, rh, { size: 16, bold: true, color: YEL }); }
       else {
-        var a = r.a, st = STT[stOf(a)], b0 = X(a.start), b1 = Math.max(b0 + 14, X(addD(a.due, 1))), pc = a.status === 'done' ? 100 : a.pct || 0;
+        var a = r.a, st = STT[stOf(a)], b0 = X(st0), b1 = Math.max(b0 + 14, X(addD(a.due, 1))), pc = a.status === 'done' ? 100 : a.pct || 0;
         tx(sl, a.title, lx + 24, y, 440, rh, { size: 14 }); tx(sl, a.owner, lx + 470, y, 200, rh, { size: 13, color: SOFT }); badgeN(P, sl, lx + 680, y + rh / 2 - 13, 110, 26, st.t, st.c, true);
         sl.addShape(P.ShapeType.roundRect, { x: ix(b0), y: ix(y + rh / 2 - 10), w: ix(b1 - b0), h: ix(20), fill: { color: hx(st.c), transparency: 70 }, line: { color: hx(st.c), width: 1 }, rectRadius: 0.5 });
         if (pc) sl.addShape(P.ShapeType.roundRect, { x: ix(b0), y: ix(y + rh / 2 - 10), w: ix((b1 - b0) * pc / 100), h: ix(20), fill: { color: hx(st.c) }, line: { color: hx(st.c) }, rectRadius: 0.5 });
