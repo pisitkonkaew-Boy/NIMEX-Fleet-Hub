@@ -10,7 +10,7 @@
   var APP = window.HUB_APP, AD = window.HUB_ADAPTERS || {}, DT = window.HUB_DATE;
   if (!APP || !DT) return;
   var esc = APP.esc, ic = APP.ic;
-  var LS = 'nimex-hub-health';
+  var LS = 'nimex-hub-health-v2';   /* v2: Check-in Daily / Planning Catalog ตรวจได้แล้ว (ล้างผลเก่าที่เป็น "ตรวจไม่ได้") */
   var RULE = Object.assign({ D: { ok: 2, warn: 4 }, M: { grace: 10 }, auto: 12 }, window.HUB_FRESH || {});
   var TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   var ST_TXT = { ok: 'ปกติ', warn: 'เฝ้าดู', wait: 'รออัปโหลด', stale: 'ค้าง', na: 'ตรวจไม่ได้', load: 'กำลังตรวจ…' };
@@ -28,9 +28,30 @@
       ready: function (w) { try { return w.eval('typeof STORE!=="undefined"&&!!STORE.__sheet__'); } catch (e) { return false; } },
       latest: function (w) { var ds = w.eval('STORE.__sheet__.dates') || [], mx = null; ds.forEach(function (d) { var x = bkk(d); if (x && (!mx || x > mx)) mx = x; }); return mx; },
       updated: function (w) { try { return w.eval('SHEET_INFO&&SHEET_INFO.updated') || null; } catch (e) { return null; } }
+    },
+    /* Check-in Daily: ข้อมูลอยู่ใน Google Sheet ของระบบ (CID_API) หน้าเว็บโหลดมาไว้ที่ S.results (dateISO) */
+    'checkin-daily': {
+      repo: 'NIMEX-Check-In-Daily-Dashboard',
+      ready: function (w) { try { return !!(w.CID && w.CID.sheetInfo && w.CID.sheetInfo().count > 0); } catch (e) { return false; } },
+      latest: function (w) { var rs = w.eval('S.results') || [], mx = ''; rs.forEach(function (r) { if (r.dateISO && r.dateISO > mx) mx = r.dateISO; }); return mx || null; },
+      updated: function (w) { try { return w.CID.sheetInfo().updated || null; } catch (e) { return null; } }
+    },
+    /* Planning Catalog: รถและรูปมาจากระบบตรวจรถรายเดือน (FPC_API) · เดือนที่ตรวจ (ins.m) ส่งให้เฉพาะผู้ดูแล จึงเปิดหน้าด้วย #admin (ใช้รหัสที่ใส่ไว้ใน Hub) */
+    planning: {
+      repo: 'NIMEX-Fleet_Planning_Catalog', hash: '#admin',
+      ready: function (w) { try { return w.document.body.classList.contains('fpc-view') || w.eval('vehicles.length') > 0; } catch (e) { return false; } },
+      latest: function (w) {
+        var ms = {}, mx = '';
+        (w.eval('vehicles') || []).forEach(function (v) { var m = v._c && v._c.ins && v._c.ins.m; if (/^\d{4}-\d{2}$/.test(m || '')) { ms[m] = (ms[m] || 0) + 1; if (m > mx) mx = m; } });
+        if (!mx) return null;
+        var p = mx.split('-'), end = monthEnd(+p[0], +p[1] - 1), t = today();
+        this._note = 'ตรวจรถเดือน ' + TH_M[+p[1] - 1] + ' แล้ว ' + ms[mx] + ' คัน';
+        return end > t ? t : end;   /* เดือนที่ยังตรวจไม่จบ นับถึงวันนี้ */
+      },
+      note: function () { return this._note || ''; },
+      noData: function (w) { try { return w.document.body.classList.contains('fpc-view') ? 'ต้องเข้าสู่ระบบผู้ดูแลใน Hub จึงเห็นเดือนที่ตรวจรถ' : ''; } catch (e) { return ''; } }
     }
   };
-  var LOCAL = { 'checkin-daily': 1, planning: 1 };   /* ข้อมูลอยู่ในเบราว์เซอร์ของผู้ใช้ ไม่มีที่เก็บกลาง */
 
   function systems() { return (window.HUB_SYSTEMS || []).slice(); }
   function cadence(s) { var o = (window.HUB_FRESH || {})[s.id]; return (o && o.cad) || (s.group === 'monthly' ? 'M' : 'D'); }
@@ -39,7 +60,6 @@
   function monthEnd(y, m) { return DT.iso(new Date(y, m + 1, 0)); }
 
   function judge(s, latest) {
-    if (LOCAL[s.id]) return { st: 'na', why: 'เก็บข้อมูลในเบราว์เซอร์ของผู้ใช้ ไม่มีที่เก็บกลางให้ตรวจ' };
     if (!latest) return { st: 'na', why: 'อ่านวันที่ของข้อมูลไม่ได้' };
     var t = today(), lag = DT.diffD(latest, t), cad = cadence(s);
     if (cad === 'D') {
@@ -60,7 +80,7 @@
     if (OWN[sys]) return OWN[sys];
     var host = document.getElementById('hhFrames');
     if (!host) { host = document.createElement('div'); host.id = 'hhFrames'; host.setAttribute('aria-hidden', 'true'); host.style.cssText = 'position:fixed;left:-4000px;top:0;width:1400px;height:900px;overflow:hidden;visibility:hidden'; document.body.appendChild(host); }
-    var f = document.createElement('iframe'); f.title = ad.repo; f.style.cssText = 'width:1400px;height:900px;border:0'; f.src = '/' + ad.repo + '/';
+    var f = document.createElement('iframe'); f.title = ad.repo; f.style.cssText = 'width:1400px;height:900px;border:0'; f.src = '/' + ad.repo + '/' + (ad.hash || '');
     host.appendChild(f);
     OWN[sys] = new Promise(function (res) {
       var t0 = Date.now();
@@ -82,7 +102,6 @@
     return '';
   }
   function checkOne(s) {
-    if (LOCAL[s.id]) return Promise.resolve({ latest: null, up: '' });
     var ad = AD[s.id], ex = EXTRA[s.id];
     if (ad && window.HUB_FRAMES) {
       return window.HUB_FRAMES.load(s.id).then(function (w) {
@@ -94,10 +113,11 @@
     var a = ex || null; if (!a) return Promise.resolve({ err: 'ยังไม่มีตัวอ่านวันที่สำหรับระบบนี้' });
     return ownFrame(s.id, a).then(function (x) {
       if (!x) return { err: 'โหลดหน้าระบบไม่สำเร็จ (เกิน 90 วินาที)' };
-      var lt = null; try { lt = a.latest(x.w); } catch (e) {}
+      var lt = null, note = '', err = null; try { lt = a.latest(x.w); } catch (e) {}
+      try { if (a.note) note = a.note(x.w) || ''; if (!lt && a.noData) err = a.noData(x.w) || null; } catch (e) {}
       var up = stampOf(x.w, a);
       try { x.f.remove(); } catch (e) {} delete OWN[s.id];   /* ระบบที่ศูนย์รายงานไม่ใช้ ปิดหน้าทิ้งเพื่อคืนหน่วยความจำ */
-      return { latest: lt, up: up };
+      return err ? { err: err, up: up } : { latest: lt, up: up, note: note };
     });
   }
 
@@ -129,7 +149,7 @@
     paint();
     function next() {
       var s = q.shift(); if (!s) return Promise.resolve();
-      return checkOne(s).then(function (x) { RES.r[s.id] = { latest: x.latest || null, up: x.up || '', err: x.err || null }; paint(); }, function () { RES.r[s.id] = { err: 'ตรวจไม่สำเร็จ' }; paint(); }).then(next);
+      return checkOne(s).then(function (x) { RES.r[s.id] = { latest: x.latest || null, up: x.up || '', err: x.err || null, note: x.note || '' }; paint(); }, function () { RES.r[s.id] = { err: 'ตรวจไม่สำเร็จ' }; paint(); }).then(next);
     }
     /* เปิดพร้อมกันครั้งละ 3 หน้า ไม่ให้เครื่องหนักเกินไป */
     Promise.all([next(), next(), next()]).then(function () { RUNNING = false; RES.at = Date.now(); saveRes(); paint(); });
@@ -159,7 +179,7 @@
       '<div class="hh-sum" id="hhSum"></div><div class="hh-b" id="hhBody"></div>' +
       '<p class="hh-note">เกณฑ์: <b>รายวัน</b> ข้อมูลล่าสุดห่างจากวันนี้ไม่เกิน ' + RULE.D.ok + ' วัน = ปกติ · ' + (RULE.D.ok + 1) + '–' + RULE.D.warn + ' วัน = เฝ้าดู · เกิน ' + RULE.D.warn + ' วัน = ค้าง ' +
       '&nbsp;|&nbsp; <b>รายเดือน</b> มีข้อมูลถึงสิ้นเดือนก่อน = ปกติ · ยังไม่มีแต่ยังไม่เกินวันที่ ' + RULE.M.grace + ' = รออัปโหลด · เกินวันที่ ' + RULE.M.grace + ' = ค้าง<br>' +
-      'ตรวจโดยเปิดหน้าระบบไว้เบื้องหลังในเบราว์เซอร์นี้ ผลจำไว้ในเครื่องนี้ · ระบบที่เก็บข้อมูลในเบราว์เซอร์ (Check-in Daily, Planning Catalog) ตรวจจากศูนย์กลางไม่ได้</p></div>';
+      'ตรวจโดยเปิดหน้าระบบไว้เบื้องหลังในเบราว์เซอร์นี้ ผลจำไว้ในเครื่องนี้ · Planning Catalog ใช้เดือนที่ตรวจรถล่าสุดจากระบบตรวจรถรายเดือน</p></div>';
     document.body.appendChild(d);
     d.querySelector('.hh-x').onclick = close;
     d.addEventListener('click', function (e) { if (e.target === d) close(); });
@@ -187,7 +207,7 @@
           '<td data-l="รอบข้อมูล">' + (cadence(s) === 'D' ? 'รายวัน' : 'รายเดือน') + '</td>' +
           '<td data-l="ข้อมูลถึง">' + (x.latest ? dTh(x.latest) : '—') + '</td>' +
           '<td data-l="อัปโหลดล่าสุด">' + esc(x.up || '—') + '</td>' +
-          '<td data-l="สถานะ"><span class="hb st-' + x.st + '">' + esc(ST_TXT[x.st] || 'ยังไม่ตรวจ') + '</span>' + (x.why ? '<small>' + esc(x.why) + '</small>' : '') + '</td>' +
+          '<td data-l="สถานะ"><span class="hb st-' + x.st + '">' + esc(ST_TXT[x.st] || 'ยังไม่ตรวจ') + '</span>' + (x.why ? '<small>' + esc(x.why) + '</small>' : '') + (x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</td>' +
           '<td><a class="hh-go" href="' + esc(href) + '" target="_blank" rel="noopener" aria-label="เปิด ' + esc(s.name) + '">' + ic('ext') + '</a></td></tr>';
       }).join('') + '</tbody></table>';
   }
