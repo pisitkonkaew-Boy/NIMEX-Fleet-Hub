@@ -639,7 +639,7 @@
     });
     /* (4) แนวโน้ม */
     s += pnl(P, gx[1], gy[1], gw, gh2) + tx(gx[1] + 26, gy[1] + 40, 'คะแนน 11 ด้านรายเดือน (เต็ม 4) · * = ยังไม่ปิดงวด', 24, 700, P.ink) + heatSvg(P, gx[1] + 20, gy[1] + 52, gw - 40, gh2 - 66, c, tr, 15);
-    return s + svgFoot(P, W, H, NOTE + ' · ผลต่าง: เขียว = ดีขึ้น แดง = แย่ลง') + '</svg>';
+    return s + svgFoot(P, W, H, NOTE + ' · ผลต่าง: น้ำเงิน = ดีขึ้น แดง = แย่ลง') + '</svg>';
   }
   function slidesOf(th, A, c, m, R, Pp, tr, pick) {
     var P = pal(th), o = [];

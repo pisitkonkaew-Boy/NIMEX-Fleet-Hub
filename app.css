@@ -245,7 +245,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .rep-per .pv{font-size:17px;font-weight:700}.rep-per .pc{margin-left:auto;color:var(--muted)}.rep-per .pc b{color:var(--ink)}
 .rep-status{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .rs{font-size:12px;border-radius:999px;padding:3px 10px;border:1px solid var(--line2)}
-.rs.ok{border-color:#1f8a4c;color:#1f8a4c}.rs.bad{border-color:var(--bad);color:var(--bad)}.rs.wait{color:var(--muted)}
+.rs.ok{border-color:var(--good);color:var(--good)}.rs.bad{border-color:var(--bad);color:var(--bad)}.rs.wait{color:var(--muted)}
 .rs small{opacity:.8}
 .rep-cols{display:grid;grid-template-columns:1fr 320px;gap:18px}
 @media (max-width:900px){.rep-cols{grid-template-columns:1fr}}
