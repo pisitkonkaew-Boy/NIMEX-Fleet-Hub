@@ -41,7 +41,9 @@
      - การ์ด 4 ใบ: ผลรวมทุกสาขา (+เทียบช่วงก่อน) · จำนวนสาขา · ผ่านเกณฑ์ n/N · ไม่ผ่านเกณฑ์ (ไม่มีเกณฑ์ = ดีขึ้น/แย่ลงกี่สาขา)
      - กล่อง ดีที่สุด 5 (เส้นทอง) / ควรดูมากที่สุด 5 (เส้นแดง) · ตารางทุกสาขาเรียงดี→ควรดู แบ่ง 2 คอลัมน์ ≤31 แถว/คอลัมน์ (เกินขึ้นหน้าใหม่) · อันดับเท่ากันใช้เลขเดียวกัน
      - คอลัมน์: # · สาขา · จำนวน · ผล · เกณฑ์ (ผ่าน/ไม่ผ่าน) · เทียบช่วงก่อน · 5 อันดับแรกแถบน้ำเงิน 5 อันดับท้ายแถบแดง
-     - ต้นแบบโค้ด: `svgDc()` ใน report.js ของ NIMEX-Fleet-Hub
+     - ต้นแบบโค้ด: `svgDc()` ใน report.js ของ NIMEX-Fleet-Hub (ศูนย์รายงาน) · ระบบย่อยใช้ไฟล์กลาง `dcpage.js` (ต้นฉบับอยู่ใน repo นี้ คัดลอกไปทุกระบบ)
+     - ระบบย่อย: `NXDC.ui(ที่วางปุ่ม, { kpis, build, save, stamp, say })` · `build(keys)` คืนรายการ `{ sys, kpi:{name, unit, dec, dir, target, grade}, period:{th,label,prev}, total:{v,pv}, rows:[{name,v,n,pv}], logo, fontCss }` จากฟังก์ชันราย DC เดิมของหน้า ห้ามคำนวณใหม่
+     - ทำครบแล้ว 8 ธ.ค. 2569: Delivery Driver, Car Performance, Fleet Performance, Inbound Cost, Pickup, Check-in Performance, Transport Operator, Vehicle P&L, Check-in Daily, D2D, Fleet Vehicle, Fleet Card (Planning Catalog ไม่มีผลราย DC → เปลี่ยนเฉพาะสี)
 4. **ทดสอบด้วย Playwright**
    - กดส่งออกครบ 4 แบบ เปิดดูรูปและไฟล์จริง ต้องไม่มี error
    - ตรวจตัวเลขซ้ำด้วย Python แยกต่างหาก ต้องตรงกับหน้าเว็บ
