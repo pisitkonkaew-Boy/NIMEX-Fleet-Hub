@@ -2,7 +2,8 @@
    Hub เปิดหน้าระบบย่อยไว้เบื้องหลัง (iframe โดเมนเดียวกัน) แล้วเรียกฟังก์ชันคำนวณเดิมของหน้านั้น
    ไม่มีสูตรใหม่: ทุกตัวเลขมาจากฟังก์ชันของระบบนั้นเอง ถ้าหน้าระบบเปลี่ยนชื่อฟังก์ชัน ตัวเชื่อมของระบบนั้นต้องแก้ตาม
    ช่วงวันที่ a, b เป็น 'YYYY-MM-DD' (รวมทั้งสองวัน)
-   ผลของแต่ละตัวชี้วัด: { v, n:[ตัวตั้ง,ตัวหาร]?, region:[[ชื่อ,ค่า,จำนวน?]], dc:[[ชื่อ,ค่า,จำนวน?]] } */
+   ผลของแต่ละตัวชี้วัด: { v, n:[ตัวตั้ง,ตัวหาร]?, region:[[ชื่อ,ค่า,จำนวน?]], dc:[[ชื่อ,ค่า,จำนวน?]], dcr:{ชื่อ DC: ภาค}? }
+   v36 · dcr = ภาคของแต่ละ DC (ใช้ในภาพรวมผู้บริหาร exec.html เจาะภาค → DC) ระบบที่หาไม่ได้ไม่ต้องส่ง */
 (function () {
   'use strict';
   var DAY = 864e5;
@@ -72,7 +73,8 @@
       var one = function (kf) { var mp = X.BYKEY(ia, ib, kf), out = []; mp.forEach(function (o, k) { var r = X.kv(o, 'all'); out.push([k, fin(r[key]), r.n[key] ? r.n[key][1] : null]); }); return out; };
       var all = X.BYKEY(ia, ib, function () { return 'all'; }).get('all'); if (!all) return null;
       var r = X.kv(all, 'all');
-      return { v: fin(r[key]), n: r.n[key], region: one(function (x) { return dcs[x[1]] ? dcs[x[1]].r : null; }), dc: one(function (x) { return dcs[x[1]] ? dcs[x[1]].n : null; }) };
+      var dcr = {}; try { Object.keys(dcs).forEach(function (i) { var d = dcs[i]; if (d && d.n) dcr[d.n] = d.r; }); } catch (e) {}
+      return { v: fin(r[key]), n: r.n[key], region: one(function (x) { return dcs[x[1]] ? dcs[x[1]].r : null; }), dc: one(function (x) { return dcs[x[1]] ? dcs[x[1]].n : null; }), dcr: dcr };
     }
   };
 
@@ -98,7 +100,8 @@
         'var pk=function(L){var t=MD.costPick(MD.costAgg(L),"dist",A.s);return [t.pct,t.r]};',
         'var t=pk(rows);if(t[0]==null)return null;',
         'var g=function(kf,nf){var m={};rows.forEach(function(r){var k=kf(r[1]);(m[k]=m[k]||[]).push(r)});return Object.keys(m).map(function(k){var x=pk(m[k]);return [nf?nf(k):k,x[0],x[1]]}).filter(function(x){return x[1]!=null})};',
-        'return {v:t[0],n:null,region:g(function(k){return MD.M.zoneOf(k)}),dc:g(function(k){return k},function(k){return MD.M.name(k)})};'
+        'var dcr={};try{rows.forEach(function(r){dcr[MD.M.name(r[1])]=MD.M.zoneOf(r[1])})}catch(e){}',
+        'return {v:t[0],n:null,region:g(function(k){return MD.M.zoneOf(k)}),dc:g(function(k){return k},function(k){return MD.M.name(k)}),dcr:dcr};'
       ].join(''));
       return call(w, { ds: ds, k: key }, [
         'var keep=keepFn({group:"all",zone:"",dc:""}),D={plan:A.ds,perf:A.ds};',
@@ -106,7 +109,8 @@
         'var t=ovCalc("all",keep,D)[0];if(!t||(t.plan[0]==null&&t.act[0]==null))return null;',
         'var num=function(v){return typeof v==="number"&&isFinite(v)?v:null};',
         'var Z=ovCalc("zone",keep,D).filter(function(o){return o.key!=="?"}),C=ovCalc("dc",keep,D).filter(function(o){return o.key!=="?"});',
-        'return {v:num(f(t)),n:[t.act[0],t.plan[0]],region:Z.map(function(o){return [o.name,num(f(o)),o.plan[0]]}),dc:C.map(function(o){return [o.name,num(f(o)),o.plan[0]]})};'
+        'var dcr={};try{C.forEach(function(o){dcr[o.name]=MD.M.zoneOf(o.key)})}catch(e){}',
+        'return {v:num(f(t)),n:[t.act[0],t.plan[0]],region:Z.map(function(o){return [o.name,num(f(o)),o.plan[0]]}),dc:C.map(function(o){return [o.name,num(f(o)),o.plan[0]]}),dcr:dcr};'
       ].join(''));
     }
   };
@@ -146,9 +150,9 @@
       return call(w, { a: a, b: b, k: key }, [
         'var rs=filterRecords({start:A.a,end:A.b});if(!rs.length)return null;',
         'var num=function(v){return typeof v==="number"&&isFinite(v)?v:null};',
-        'var t=analyze(rs),gz={},gd={};rs.forEach(function(r){(gz[r.zone]=gz[r.zone]||[]).push(r);var dk=r.dcCode+" "+r.dcName;(gd[dk]=gd[dk]||[]).push(r)});',
+        'var t=analyze(rs),gz={},gd={},dcr={};rs.forEach(function(r){(gz[r.zone]=gz[r.zone]||[]).push(r);var dk=r.dcCode+" "+r.dcName;(gd[dk]=gd[dk]||[]).push(r);dcr[dk]=r.zone});',
         'var m=function(g){return Object.keys(g).map(function(k){var x=analyze(g[k]);return [k,num(x[A.k]),x.total]})};',
-        'return {v:num(t[A.k]),cnt:t.total,region:m(gz),dc:m(gd)};'
+        'return {v:num(t[A.k]),cnt:t.total,region:m(gz),dc:m(gd),dcr:dcr};'
       ].join(''));
     }
   };
@@ -158,7 +162,13 @@
     repo: 'NIMEX-Pickup-Vehicle-Dashboard',
     ready: function (w) { var P = w.__pickupA; return !!(P && P.state && P.state.trips && P.state.trips.length); },
     latest: function (w) { var mx = ''; w.__pickupA.state.trips.forEach(function (t) { if (t.dateKey && t.dateKey > mx) mx = t.dateKey; }); return mx || null; },
-    metrics: { ontime: { name: 'เวลาเข้ารับ BKK OnTime', unit: '%', dir: 1 } },
+    metrics: {
+      ontime: { name: 'เวลาเข้ารับ BKK OnTime', unit: '%', dir: 1 },
+      /* v36 · แยกตามช่อง AB / CC ของหน้า Pickup (computeKPISet: ontimeAB/totalAB, ontimeCC/totalCC)
+         แผนใหม่ (ค่าที่ Hub ใช้เสมอ): ช่อง AB = ลูกค้ากลุ่มทัน Cut off · CC = กลุ่มตก Cut off (นับเฉพาะสินค้าแห้งในแผน) → ผลมี note บอกชื่อกลุ่ม */
+      ontimeAB: { name: 'เวลาเข้ารับ BKK OnTime · AB', unit: '%', dir: 1 },
+      ontimeCC: { name: 'เวลาเข้ารับ BKK OnTime · CC', unit: '%', dir: 1 }
+    },
     calc: function (w, key, a, b) {
       /* v33: ใช้ "แผนใหม่" เสมอ (ไม่ขึ้นกับแผนที่เลือกค้างไว้ในหน้า Pickup ของเบราว์เซอร์นั้น) · ถ่ายเที่ยวตามแผนใหม่ไว้ครั้งเดียวต่อชุดข้อมูล
          ไม่มีแผนลูกค้าใน Sheet → ใช้แผนเดิม */
@@ -169,9 +179,12 @@
       }
       var ts = all.filter(function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; });
       if (!ts.length) return null;
-      var k = P.computeKPISet(ts), by = {};
+      var isNew = all !== src, seg = key === 'ontimeAB' ? 'AB' : key === 'ontimeCC' ? 'CC' : '';
+      var pick = function (x) { if (!seg) return [x.ontimePct * 100, x.ontime, x.total]; var t = x['total' + seg], o = x['ontime' + seg]; return t ? [o / t * 100, o, t] : [null, 0, 0]; };
+      var k = P.computeKPISet(ts), by = {}, kp = pick(k); if (kp[0] == null) return null;
       ts.forEach(function (t) { var n = P.dcShortLabel ? P.dcShortLabel(t.dcCode) : t.dcCode; (by[n] = by[n] || []).push(t); });
-      return { v: k.ontimePct * 100, n: [k.ontime, k.total], note: all !== src ? 'แผนใหม่' : '', region: [], dc: Object.keys(by).map(function (n) { var x = P.computeKPISet(by[n]); return [n, x.ontimePct * 100, x.total]; }) };
+      var note = isNew ? (seg === 'AB' ? 'แผนใหม่ · กลุ่มทัน Cut off' : seg === 'CC' ? 'แผนใหม่ · กลุ่มตก Cut off' : 'แผนใหม่') : '';
+      return { v: kp[0], n: [kp[1], kp[2]], note: note, region: [], dc: Object.keys(by).map(function (n) { var x = pick(P.computeKPISet(by[n])); return [n, x[0], x[2]]; }).filter(function (r) { return r[1] != null; }) };
     }
   };
 
@@ -231,7 +244,8 @@
         'var rows=getRows(A.r[0],A.r[1],true);if(!rows.length)return null;',
         'var f=function(s){return A.k==="on"?(s.n?s.s[0]/s.n*100:null):A.k==="fine"?s.fine:(s.s[1]?s.lateSum/s.s[1]:null)};',
         'var g=function(kf){var m={};rows.forEach(function(r){var k=kf(r);(m[k]=m[k]||[]).push(r)});return Object.keys(m).map(function(k){var s=summ(m[k]);return [k,f(s),s.n]})};',
-        'var s=summ(rows);return {v:f(s),cnt:s.n,region:g(function(r){return dcZone[r[1]]}),dc:g(function(r){return dcName[r[1]]})};'
+        'var dcr={};rows.forEach(function(r){dcr[dcName[r[1]]]=dcZone[r[1]]});',
+        'var s=summ(rows);return {v:f(s),cnt:s.n,region:g(function(r){return dcZone[r[1]]}),dc:g(function(r){return dcName[r[1]]}),dcr:dcr};'
       ].join(''));
     }
   };
@@ -254,7 +268,8 @@
       var f = function (k) { return key === 'net' ? k.net : key === 'util' ? k.utilizationPct : key === 'rep' ? (k.revenue > 0 ? k.repair / k.revenue * 100 : null) : (k.vehicles ? k.profitVeh / k.vehicles * 100 : null); };
       var grp = function (kf) { var m = {}; rows.forEach(function (r) { var k = kf(r); (m[k] = m[k] || []).push(r); }); return Object.keys(m).map(function (k) { var x = FM.kpiCalc(m[k]); return [k, fin(f(x)), x.vehicles]; }); };
       var k = FM.kpiCalc(rows);
-      return { v: fin(f(k)), cnt: k.vehicles, region: grp(function (r) { return r.zone; }), dc: grp(function (r) { return r.dcCode + ' ' + r.dcName; }) };
+      var dcr = {}; rows.forEach(function (r) { dcr[r.dcCode + ' ' + r.dcName] = r.zone; });
+      return { v: fin(f(k)), cnt: k.vehicles, region: grp(function (r) { return r.zone; }), dc: grp(function (r) { return r.dcCode + ' ' + r.dcName; }), dcr: dcr };
     }
   };
 

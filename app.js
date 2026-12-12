@@ -315,6 +315,7 @@
     var k = '<div class="kpi"><b>' + on.length + '</b><span>ระบบที่เปิดใช้' + (admin && on.length < all().length ? ' · ซ่อน ' + (all().length - on.length) : '') + '</span></div>';
     G.forEach(function (g) { k += '<div class="kpi"><b>' + on.filter(function (s) { return groupOf(s) === g.id; }).length + '<small>/' + slotsOf(g.id) + '</small></b><span>' + esc(g.short) + '</span></div>'; });
     $('hero').innerHTML = '<div><h2>ศูนย์รวม Dashboard ระบบรถ</h2><p>เลือกระบบที่ต้องการดู ระบบจะเปิดในแท็บใหม่' + (admin ? ' · ลิงก์ทุกใบเปิดในโหมดผู้ดูแล (เข้าสู่ระบบอัตโนมัติ)' : '') + '</p>' +
+      '<p class="hero-acts"><a class="btn pri exec-link" href="exec.html" target="_blank" rel="noopener">' + ic('chart') + 'ภาพรวมผู้บริหาร · Daily / Weekly / Monthly</a>' + (admin ? '<button type="button" class="btn sec" id="pubExec" title="' + esc(window.HUB_EXEC_PUB ? window.HUB_EXEC_PUB.label() : '') + '">' + ic('upload') + '<span>เผยแพร่ภาพรวม</span></button>' : '') + '</p>' +
       (admin ? '<p class="hero-acts"><button type="button" class="btn pri" id="openReport">' + ic('report') + 'ศูนย์รายงาน · แชร์ผลประชุม</button><button type="button" class="btn sec" id="openKpim">' + ic('chart') + 'KPI Monthly</button><button type="button" class="btn sec" id="openImport">' + ic('upload') + 'เติมไฟล์รายงาน</button><button type="button" class="btn sec" id="openHealth">' + ic('pulse') + '<span>' + esc(window.HUB_HEALTH ? window.HUB_HEALTH.label() : 'สุขภาพข้อมูล') + '</span></button><button type="button" class="btn sec" id="addGroup">' + ic('plus') + 'เพิ่มกลุ่ม</button></p>' : '') +
       '</div><div class="kpis k' + Math.min(4, G.length + 1) + '">' + k + '</div>';
     if (admin) {
@@ -323,6 +324,7 @@
       $('openKpim').onclick = openKpim;
       $('openImport').onclick = function () { if (window.HUB_IMPORT_UI) window.HUB_IMPORT_UI.open(); else toast('กำลังโหลด…'); };
       $('openHealth').onclick = function () { if (window.HUB_HEALTH) window.HUB_HEALTH.open(); else toast('กำลังโหลด…'); };
+      $('pubExec').onclick = function () { if (window.HUB_EXEC_PUB) window.HUB_EXEC_PUB.run({}); else toast('กำลังโหลด…'); };
     }
   }
 
@@ -439,6 +441,6 @@
     }, 50);
   }
   function signIn() { if (storedKey()) return; $('pwT').textContent = 'เข้าสู่ระบบผู้ดูแล'; $('login').querySelector('p').textContent = 'ใส่รหัสครั้งเดียว ระบบย่อยทุกตัวของ NIMEX จะเปิดเป็นผู้ดูแลอัตโนมัติ จนกว่าจะกด "ออกจากระบบ"'; getKey().then(function () { toast('เข้าสู่ระบบผู้ดูแลแล้ว'); }).catch(function () {}); }
-  window.HUB_APP = { getKey: getKey, post: post, toast: toast, ic: ic, esc: esc, storedKey: storedKey, save: function (settings, msg) { return save(settings, msg, function () {}); }, get groups() { return G; }, inGroup: inGroup, byId: byId, href: href, refreshCards: function () { renderCards(); } };
+  window.HUB_APP = { refreshHero: function () { renderHero(); }, getKey: getKey, post: post, toast: toast, ic: ic, esc: esc, storedKey: storedKey, save: function (settings, msg) { return save(settings, msg, function () {}); }, get groups() { return G; }, inGroup: inGroup, byId: byId, href: href, refreshCards: function () { renderCards(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

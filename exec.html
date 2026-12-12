@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ภาพรวมผู้บริหาร · NIMEX Fleet Hub</title>
+<meta name="description" content="ภาพรวมผลทุกระบบ NIMEX Daily / Weekly / Monthly">
+<meta property="og:title" content="ภาพรวมผู้บริหาร · NIMEX Fleet Hub">
+<meta property="og:image" content="https://pisitkonkaew-boy.github.io/NIMEX-Fleet-Hub/cover.jpg">
+<meta name="theme-color" content="#061629">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="exec.css?v=1">
+</head>
+<body>
+<div class="ex">
+  <header class="ex-top">
+    <a class="ex-brand" href="./" title="กลับ NIMEX Fleet Hub"><img src="logo.png" alt="NIMEX"><span><small>NIMEX FLEET HUB</small><b>ภาพรวมผู้บริหาร</b></span></a>
+    <div class="ex-seg" role="tablist" aria-label="รอบรายงาน">
+      <button type="button" role="tab" data-m="D">Daily</button><button type="button" role="tab" data-m="W">Weekly</button><button type="button" role="tab" data-m="M">Monthly</button>
+    </div>
+    <div class="ex-acts"><button type="button" class="ex-ghost" id="exShare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>แชร์ / ส่งออก</button></div>
+  </header>
+  <div class="ex-per">
+    <button type="button" class="ex-round" id="exPrev" aria-label="ช่วงก่อนหน้า">‹</button>
+    <div><div class="ex-pt" id="exPt">กำลังโหลด…</div><div class="ex-ps" id="exPs"></div></div>
+    <button type="button" class="ex-round" id="exNext" aria-label="ช่วงถัดไป">›</button>
+  </div>
+  <main id="exMain" class="ex-main" aria-live="polite"></main>
+  <footer class="ex-foot" id="exFoot"></footer>
+</div>
+<div class="ex-modal" id="exDlg" hidden role="dialog" aria-modal="true" aria-labelledby="exDlgT"></div>
+<div class="ex-toast" id="exToast" role="status" aria-live="polite"></div>
+<script src="config.js?v=36"></script>
+<script src="exec.js?v=1"></script>
+</body>
+</html>

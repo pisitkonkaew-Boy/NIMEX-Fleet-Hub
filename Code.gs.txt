@@ -10,6 +10,9 @@ var ICONS = ['truck','route','user','coin','chart','gauge','fuel','clock','grid'
 var PRIVATE = ['actions', 'owners', 'playbook', 'kpim', 'kpimcfg'];
 var MONTH = /^\d{4}-\d{2}$/;
 var DATE = /^\d{4}-\d{2}-\d{2}$/;
+/* v8 · ภาพรวมผู้บริหาร (exec.html): ผู้ดูแลส่งผลสรุปรายช่วง (D/W/M) มาเก็บในแท็บ Exec · ผู้ชมอ่านได้โดยไม่ต้องใช้รหัส (GET ?x=exec)
+   1 แถว = 1 ช่วงรายงาน: key = โหมด|วันเริ่ม (เช่น W|2026-11-30) · updated · ข้อมูล JSON แบ่งเก็บหลายช่อง ช่องละไม่เกิน 45,000 ตัวอักษร */
+var EXEC_KEEP = { D: 90, W: 60, M: 36 }, EXEC_CHUNK = 45000;
 function str_(x, max) { return typeof x === 'string' && x.length <= max; }
 /* v5 · hidden = id ระบบที่ซ่อนจากผู้ชม · extra = ลิงก์ระบบที่ผู้ดูแลเพิ่มเอง · slotHide = จำนวนช่องว่างที่ซ่อนต่อกลุ่ม
    groups = กลุ่ม (Daily / Monthly / …) พร้อมจำนวนแถว · layout = ลำดับระบบในแต่ละกลุ่ม · kpis = ตาราง KPI ของศูนย์รายงาน */
@@ -69,9 +72,64 @@ function writeSettings_(o, tab) {
   var rows = Object.keys(o).map(function (k) { return [k, JSON.stringify(o[k])]; });
   if (rows.length) { t.getRange(2, 1, rows.length, 2).setNumberFormat('@'); t.getRange(2, 1, rows.length, 2).setValues(rows); }
 }
+/* ---------- v8 ภาพรวมผู้บริหาร ---------- */
+function execTab_() { return tab_('Exec', ['key', 'updated', 'data']); }
+function execRows_() {
+  var t = execTab_(), n = t.getLastRow(), out = [];
+  if (n < 2) return out;
+  var ks = t.getRange(2, 1, n - 1, 2).getValues();
+  ks.forEach(function (r, i) { if (r[0] !== '') out.push({ key: String(r[0]), row: i + 2, upd: r[1] }); });
+  return out;
+}
+function execIdx_() {
+  var o = { D: [], W: [], M: [] };
+  execRows_().forEach(function (r) { var p = r.key.split('|'); if (o[p[0]]) o[p[0]].push(p[1]); });
+  Object.keys(o).forEach(function (m) { o[m].sort(); });
+  return o;
+}
+function execRead_(key) {
+  var c = CacheService.getScriptCache(), hit = c.get('ex|' + key);
+  if (hit) return hit;
+  var t = execTab_(), r = execRows_().filter(function (x) { return x.key === key; })[0];
+  if (!r) return null;
+  var w = t.getLastColumn(); if (w < 3) return null;
+  var s = t.getRange(r.row, 3, 1, w - 2).getValues()[0].join('');
+  if (s.length < 95000) c.put('ex|' + key, s, 21600);
+  return s;
+}
+function execWrite_(rec) {
+  var key = rec.mode + '|' + rec.a, s = JSON.stringify(rec), parts = [];
+  for (var i = 0; i < s.length; i += EXEC_CHUNK) parts.push(s.slice(i, i + EXEC_CHUNK));
+  var t = execTab_(), rows = execRows_(), r = rows.filter(function (x) { return x.key === key; })[0];
+  var row = r ? r.row : t.getLastRow() + 1, w = Math.max(t.getLastColumn(), parts.length + 2);
+  t.getRange(row, 1, 1, w).clearContent();
+  var vals = [key, new Date()].concat(parts);
+  t.getRange(row, 1, 1, vals.length).setNumberFormat('@');
+  t.getRange(row, 1, 1, vals.length).setValues([vals]);
+  CacheService.getScriptCache().removeAll(['ex|' + key, 'exidx']);
+  /* เก็บย้อนหลังตาม EXEC_KEEP: ลบแถวเก่าสุดของโหมดนั้น */
+  var same = execRows_().filter(function (x) { return x.key.split('|')[0] === rec.mode; }).sort(function (a, b) { return a.key < b.key ? -1 : 1; });
+  var over = same.length - (EXEC_KEEP[rec.mode] || 60);
+  if (over > 0) same.slice(0, over).map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (rw) { t.deleteRow(rw); });
+}
+function execGet_(p) {
+  var c = CacheService.getScriptCache(), idxS = c.get('exidx');
+  var idx = idxS ? JSON.parse(idxS) : execIdx_();
+  if (!idxS) c.put('exidx', JSON.stringify(idx), 21600);
+  var m = /^[DWM]$/.test(p.m || '') ? p.m : 'W', list = idx[m] || [];
+  var a = DATE.test(p.a || '') && list.indexOf(p.a) >= 0 ? p.a : list[list.length - 1];
+  var rec = a ? execRead_(m + '|' + a) : null;
+  return '{"ok":true,"idx":' + JSON.stringify(idx) + ',"rec":' + (rec || 'null') + '}';
+}
+function validExec_(r) {
+  if (!r || typeof r !== 'object' || !/^[DWM]$/.test(r.mode) || !DATE.test(r.a) || !DATE.test(r.b) || !r.k || typeof r.k !== 'object') return false;
+  var n = JSON.stringify(r).length; return n > 10 && n <= 400000;
+}
+
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.x === 'exec') return ContentService.createTextOutput(execGet_(e.parameter)).setMimeType(ContentService.MimeType.JSON);
   var c = CacheService.getScriptCache(), s = c.get('hub');
   if (!s) { s = JSON.stringify({ ok: true, settings: readSettings_() }); c.put('hub', s, 21600); }
   return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.JSON);
@@ -85,6 +143,13 @@ function doPost(e) {
   if (!b.key || b.key !== key) { Utilities.sleep(1200); return json_({ ok: false, error: 'denied' }); }
   if (b.a === 'auth') return json_({ ok: true });
   if (b.a === 'private') return json_({ ok: true, settings: readSettings_('Private') });
+  if (b.a === 'exec') {   /* v8: ผู้ดูแลส่งผลสรุปหนึ่งช่วงรายงาน (ดู execWrite_) */
+    if (!validExec_(b.rec)) return json_({ ok: false, error: 'bad_value', key: 'exec' });
+    var lk = LockService.getScriptLock();
+    if (!lk.tryLock(20000)) return json_({ ok: false, error: 'busy' });
+    try { execWrite_(b.rec); tab_('Log', ['time', 'action', 'detail']).appendRow([new Date(), 'exec', b.rec.mode + ' ' + b.rec.a]); return json_({ ok: true, idx: execIdx_() }); }
+    finally { lk.releaseLock(); }
+  }
   if (b.a === 'settings') {
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(20000)) return json_({ ok: false, error: 'busy' });
