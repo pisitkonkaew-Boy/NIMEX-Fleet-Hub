@@ -79,7 +79,11 @@
     opt = opt || {};
     if (RUNNING) { if (!opt.quiet) say('กำลังเผยแพร่ภาพรวมอยู่…'); return Promise.resolve(false); }
     var A = APP(), key = A && A.storedKey && A.storedKey();
-    if (!key || !window.HUB_API) { if (!opt.quiet) say('ต้องเข้าสู่ระบบผู้ดูแลก่อน', true); return Promise.resolve(false); }
+    if (!window.HUB_API) return Promise.resolve(false);
+    if (!key) {   /* กดเองแต่ยังไม่มีรหัสในเบราว์เซอร์นี้ → ถามรหัสผู้ดูแลก่อน (กล่องเดียวกับการบันทึกอื่นของ Hub) */
+      if (opt.quiet || !A || !A.getKey) return Promise.resolve(false);
+      return A.getKey().then(function () { return run(opt); }, function () { return false; });
+    }
     RUNNING = true; setBtn('กำลังโหลดระบบ…');
     var list = kpiList(), syss = {}; list.forEach(function (k) { syss[k.sys] = 1; });
     var names = Object.keys(syss), first = !ls(LS);
