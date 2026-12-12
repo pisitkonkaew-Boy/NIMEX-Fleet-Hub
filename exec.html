@@ -9,7 +9,8 @@
 <meta property="og:image" content="https://pisitkonkaew-boy.github.io/NIMEX-Fleet-Hub/cover.jpg">
 <meta name="theme-color" content="#061629">
 <link rel="icon" href="logo.png">
-<link rel="stylesheet" href="exec.css?v=2">
+<link rel="stylesheet" href="exec.css?v=3">
+<script>try{var t=localStorage.getItem('nimex-exec-theme');if(t==='light'||t==='navy')document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
 <div class="ex">
@@ -18,7 +19,7 @@
     <div class="ex-seg" role="tablist" aria-label="รอบรายงาน">
       <button type="button" role="tab" data-m="D">Daily</button><button type="button" role="tab" data-m="W">Weekly</button><button type="button" role="tab" data-m="M">Monthly</button>
     </div>
-    <div class="ex-acts"><button type="button" class="ex-ghost" id="exShare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>แชร์ / ส่งออก</button></div>
+    <div class="ex-acts"><div class="ex-theme" role="group" aria-label="ธีม"><button type="button" class="t-dark" data-t="dark" title="กลางคืน" aria-label="ธีมกลางคืน"><i></i></button><button type="button" class="t-light" data-t="light" title="สว่าง" aria-label="ธีมสว่าง"><i></i></button><button type="button" class="t-navy" data-t="navy" title="กรมท่า" aria-label="ธีมกรมท่า"><i></i></button></div><button type="button" class="ex-ghost" id="exShare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>แชร์ / ส่งออก</button></div>
   </header>
   <div class="ex-per">
     <button type="button" class="ex-round" id="exPrev" aria-label="ช่วงก่อนหน้า">‹</button>
@@ -31,6 +32,6 @@
 <div class="ex-modal" id="exDlg" hidden role="dialog" aria-modal="true" aria-labelledby="exDlgT"></div>
 <div class="ex-toast" id="exToast" role="status" aria-live="polite"></div>
 <script src="config.js?v=37"></script>
-<script src="exec.js?v=2"></script>
+<script src="exec.js?v=3"></script>
 </body>
 </html>

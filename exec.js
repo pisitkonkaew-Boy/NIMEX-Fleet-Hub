@@ -57,7 +57,7 @@
   function stU(k, v, ref) { if (v == null) return 'n'; if (k.target == null && k.unit === 'baht') return 'flat';   /* ยอดเงินรวมของภาค/DC เทียบยอดบริษัทไม่ได้ */
     var t = k.target != null ? k.target : ref; if (t == null) return 'flat'; var g = (v - t) * k.dir; return g >= 0 ? 'ok' : g >= -band(k, t) ? 'warn' : 'bad'; }
   var STT = { ok: 'ผ่าน', warn: 'เฝ้าระวัง', bad: 'ไม่ผ่าน', up: 'ดีขึ้น', down: 'แย่ลง', flat: 'คงที่', n: '–' };
-  var STC = { ok: '#4c9bff', up: '#4c9bff', warn: '#f5b942', bad: '#ff6b5b', down: '#ff6b5b', flat: '#8a9bb0', n: '#5e7895' };
+  var STC = { ok: 'var(--good)', up: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', down: 'var(--bad)', flat: 'var(--grey)', n: 'var(--dim)' };
   function chip(st, label) { return '<span class="chip c-' + st + '">' + esc(label || STT[st]) + '</span>'; }
   function dCls(k, d) { var b = better(k, d); return b > 0 ? 'd-good' : b < 0 ? 'd-bad' : 'd-flat'; }
   function sortGood(rows, k) { return rows.slice().sort(function (a, b) { return (b[1] - a[1]) * k.dir; }); }
@@ -135,7 +135,7 @@
     var s = (k.t || []).filter(function (v) { return v != null; }); if (s.length < 2) return '';
     var lo = Math.min.apply(null, s), hi = Math.max.apply(null, s), r = hi - lo || 1, pts = [], last;
     var all = k.t; all.forEach(function (v, i) { if (v == null) return; last = [(i * (w - 4) / (all.length - 1) + 2).toFixed(1), (h - 4 - (v - lo) / r * (h - 8)).toFixed(1)]; pts.push(last.join(',')); });
-    return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="แนวโน้ม ' + esc(nameOf(k)) + '"><polyline points="' + pts.join(' ') + '" fill="none" stroke="#5e7faa" stroke-width="1.8" vector-effect="non-scaling-stroke"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3" fill="' + (k.b < 0 ? '#ff6b5b' : '#4c9bff') + '"/></svg>';
+    return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="แนวโน้ม ' + esc(nameOf(k)) + '"><polyline points="' + pts.join(' ') + '" fill="none" style="stroke:var(--spark)" stroke-width="1.8" vector-effect="non-scaling-stroke"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3" style="fill:' + (k.b < 0 ? 'var(--bad)' : 'var(--good)') + '"/></svg>';
   }
   function freshNote(M) {
     var r = M.rec, late = {};
@@ -185,17 +185,17 @@
     });
   }
   function ringSvg(c, total) {
-    var C = 2 * Math.PI * 80, acc = 0, segs = [[c.g, '#4c9bff'], [c.w, '#f5b942'], [c.b, '#ff6b5b'], [c.f, '#8a9bb0']], out = '';
-    segs.forEach(function (s) { if (!s[0]) return; var len = s[0] / total * C; out += '<circle class="arc" cx="100" cy="100" r="80" fill="none" stroke="' + s[1] + '" stroke-width="18" stroke-dasharray="' + Math.max(len - 3, 0.5).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-acc).toFixed(1) + '"/>'; acc += len; });
-    return '<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="80" fill="none" stroke="#12304f" stroke-width="18"/>' + out + '<circle cx="100" cy="100" r="64" fill="none" stroke="#d4af5a" stroke-width=".8" stroke-dasharray="2 5" opacity=".6"/></svg>';
+    var C = 2 * Math.PI * 80, acc = 0, segs = [[c.g, 'var(--good)'], [c.w, 'var(--warn)'], [c.b, 'var(--bad)'], [c.f, 'var(--grey)']], out = '';
+    segs.forEach(function (s) { if (!s[0]) return; var len = s[0] / total * C; out += '<circle class="arc" cx="100" cy="100" r="80" fill="none" style="stroke:' + s[1] + '" stroke-width="18" stroke-dasharray="' + Math.max(len - 3, 0.5).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-acc).toFixed(1) + '"/>'; acc += len; });
+    return '<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="80" fill="none" style="stroke:var(--track)" stroke-width="18"/>' + out + '<circle cx="100" cy="100" r="64" fill="none" style="stroke:var(--gold)" stroke-width=".8" stroke-dasharray="2 5" opacity=".6"/></svg>';
   }
   function bkk(M) { var p = M.byId['pk-ontime']; if (!p) { p = M.ks.filter(function (k) { return k.sys === 'pickup' && !k.parent; })[0]; } if (!p) return null; var ch = M.ks.filter(function (k) { return k.parent === p.id; }); return { p: p, ab: ch.filter(function (k) { return k.seg === 'AB'; })[0], cc: ch.filter(function (k) { return k.seg === 'CC'; })[0] }; }
   function gauge(k, label, big) {
     var C = 2 * Math.PI * 84, sz = big ? 250 : 190, v = Math.max(0, Math.min(100, k.v)), tick = '';
-    if (k.target != null) { var a = k.target / 100 * 2 * Math.PI; tick = '<line x1="' + (100 + 74 * Math.cos(a)).toFixed(1) + '" y1="' + (100 + 74 * Math.sin(a)).toFixed(1) + '" x2="' + (100 + 95 * Math.cos(a)).toFixed(1) + '" y2="' + (100 + 95 * Math.sin(a)).toFixed(1) + '" stroke="#eaf0f7" stroke-width="3"/>'; }
+    if (k.target != null) { var a = k.target / 100 * 2 * Math.PI; tick = '<line x1="' + (100 + 74 * Math.cos(a)).toFixed(1) + '" y1="' + (100 + 74 * Math.sin(a)).toFixed(1) + '" x2="' + (100 + 95 * Math.cos(a)).toFixed(1) + '" y2="' + (100 + 95 * Math.sin(a)).toFixed(1) + '" style="stroke:var(--ink)" stroke-width="3"/>'; }
     var n = Array.isArray(k.n) && k.n[1] != null ? k.n[0].toLocaleString('en-US') + ' / ' + k.n[1].toLocaleString('en-US') + ' เที่ยว' : '';
-    return '<button type="button" class="rb gauge" data-k="' + esc(k.id) + '" aria-label="ดูรายละเอียด ' + esc(label) + '"><div class="gw" style="width:' + sz + 'px;height:' + sz + 'px"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84" fill="none" stroke="#12304f" stroke-width="14"/><circle class="arc" cx="100" cy="100" r="84" fill="none" stroke="' + STC[k.st] + '" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + (v / 100 * C).toFixed(1) + ' ' + C.toFixed(1) + '"/>' + tick + '</svg>' +
-      '<div class="c"><div style="font-size:' + (big ? 15 : 13) + 'px;color:' + (big ? '#d4af5a' : '#9fb2c8') + '">' + esc(label) + '</div><div style="font-size:' + (big ? 52 : 38) + 'px;font-weight:700;line-height:1.05">' + esc(fmt(k, k.v)) + '</div><div class="small mut">' + esc(n) + '</div></div></div>' +
+    return '<button type="button" class="rb gauge" data-k="' + esc(k.id) + '" aria-label="ดูรายละเอียด ' + esc(label) + '"><div class="gw" style="width:' + sz + 'px;height:' + sz + 'px"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84" fill="none" style="stroke:var(--track)" stroke-width="14"/><circle class="arc" cx="100" cy="100" r="84" fill="none" style="stroke:' + STC[k.st] + '" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + (v / 100 * C).toFixed(1) + ' ' + C.toFixed(1) + '"/>' + tick + '</svg>' +
+      '<div class="c"><div style="font-size:' + (big ? 15 : 13) + 'px;color:' + (big ? 'var(--goldtx)' : 'var(--mut)') + '">' + esc(label) + '</div><div style="font-size:' + (big ? 52 : 38) + 'px;font-weight:700;line-height:1.05">' + esc(fmt(k, k.v)) + '</div><div class="small mut">' + esc(n) + '</div></div></div>' +
       '<div class="' + dCls(k, k.d0) + '" style="font-size:15px">' + esc(fmtD(k, k.d0) || '–') + '</div>' + chip(k.st) + '</button>';
   }
   function krow(k) {
@@ -215,7 +215,7 @@
     h += '<section class="g3">' +
       '<div class="pn hc cd rise"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mut">ดีขึ้น</span><span class="big" style="color:var(--good)">' + mv.up + '</span></div>' + (mv.best.map(function (k) { return li(k, 1); }).join('') || '<div class="mut small">ไม่มีตัวชี้วัดที่ดีขึ้น</div>') + '</div>' +
       '<div class="rise" style="animation-delay:.1s"><div class="ring">' + ringSvg(c, M.top.length) + '<div class="c"><div class="small mut">' + (anyNoT ? 'ผ่าน / ดีขึ้น' : 'ผ่านเกณฑ์') + '</div><div class="n">' + c.g + '<small>/' + M.top.length + '</small></div><div class="small mut">ตัวชี้วัด</div></div></div>' +
-      '<div class="legend"><span><i style="background:#4c9bff"></i>' + (anyNoT ? 'ผ่าน/ดีขึ้น ' : 'ผ่าน ') + c.g + '</span><span><i style="background:#f5b942"></i>เฝ้าระวัง ' + c.w + '</span><span><i style="background:#ff6b5b"></i>' + (anyNoT ? 'ไม่ผ่าน/แย่ลง ' : 'ไม่ผ่าน ') + c.b + '</span>' + (c.f ? '<span><i style="background:#8a9bb0"></i>คงที่ ' + c.f + '</span>' : '') + '</div></div>' +
+      '<div class="legend"><span><i style="background:var(--good)"></i>' + (anyNoT ? 'ผ่าน/ดีขึ้น ' : 'ผ่าน ') + c.g + '</span><span><i style="background:var(--warn)"></i>เฝ้าระวัง ' + c.w + '</span><span><i style="background:var(--bad)"></i>' + (anyNoT ? 'ไม่ผ่าน/แย่ลง ' : 'ไม่ผ่าน ') + c.b + '</span>' + (c.f ? '<span><i style="background:var(--grey)"></i>คงที่ ' + c.f + '</span>' : '') + '</div></div>' +
       '<div class="pn hc cd rise" style="animation-delay:.2s"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="big" style="color:var(--bad)">' + mv.down + '</span><span class="mut">แย่ลง</span></div>' + (mv.worst.map(function (k) { return li(k, 0); }).join('') || '<div class="mut small" style="text-align:right">ไม่มีตัวชี้วัดที่แย่ลง</div>') + '</div></section>';
     var w = watch(M);
     if (w.length) h += '<section class="g3">' + w.map(function (x) { return '<button type="button" class="rb wc cd" data-k="' + esc(x.k.id) + '"><span class="dot"></span><span><span class="tg">' + esc(x.tag) + '</span><span class="tt" style="display:block">' + esc(x.title) + '</span><span class="tx">' + esc(x.text) + '</span></span></button>'; }).join('') + '</section>';
@@ -224,7 +224,7 @@
       var gs = B.ab && B.cc ? [gauge(B.ab, segName(B.ab)), gauge(B.p, 'ภาพรวม', 1), gauge(B.cc, segName(B.cc))] : [gauge(B.p, 'ภาพรวม', 1)];
       var seg = B.ab && /ทัน/.test(B.ab.note || '') ? ' · AB = ลูกค้ากลุ่มทัน Cut off · CC = กลุ่มตก Cut off (แผนใหม่)' : '';
       h += '<section class="spot cd"><div class="kick">SPOTLIGHT · การเข้ารับ</div><h2>เวลาเข้ารับ BKK OnTime' + (B.p.target != null ? ' <span class="mut" style="font-size:14px;font-weight:400">· เกณฑ์ ' + esc(fmtT(B.p)) + '</span>' : '') + '</h2>' +
-        '<div class="' + (gs.length > 1 ? 'g3' : '') + '" style="align-items:center;margin-top:8px">' + gs.join('') + '</div><div class="small mut" style="text-align:center;margin-top:8px">กดวงเพื่อดูราย DC' + (B.p.target != null ? ' · เส้นขาวบนวง = เกณฑ์' : '') + esc(seg) + '</div></section>';
+        '<div class="' + (gs.length > 1 ? 'g3' : '') + '" style="align-items:center;margin-top:8px">' + gs.join('') + '</div><div class="small mut" style="text-align:center;margin-top:8px">กดวงเพื่อดูราย DC' + (B.p.target != null ? ' · ขีดบนวง = เกณฑ์' : '') + esc(seg) + '</div></section>';
     }
     var dims = [], byDim = {};
     M.top.forEach(function (k) { if (k.sys === 'pickup') return; if (!byDim[k.dim]) { byDim[k.dim] = []; dims.push(k.dim); } byDim[k.dim].push(k); });
@@ -252,17 +252,17 @@
     var t = k.t || [], vals = t.filter(function (v) { return v != null; }); if (vals.length < 2) return '<div class="empty small">ยังมีข้อมูลไม่พอสำหรับแนวโน้ม</div>';
     var all = vals.concat(k.target != null ? [k.target] : []), lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.15 || 1; lo -= pad; hi += pad;
     var X = function (i) { return 54 + (t.length > 1 ? i * 570 / (t.length - 1) : 285); }, Y = function (v) { return 14 + (hi - v) / (hi - lo) * 176; }, g = '', pts = [], dots = '';
-    for (var j = 0; j < 4; j++) { var v = hi - (hi - lo) * j / 3; g += '<line x1="54" x2="628" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#1f3d60"/><text x="46" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" fill="#7f95ae" font-size="11">' + esc(k.unit === 'baht' ? Math.round(v / 1000).toLocaleString('en-US') + 'k' : v.toFixed(1)) + '</text>'; }
-    if (k.target != null) g += '<line x1="54" x2="628" y1="' + Y(k.target).toFixed(1) + '" y2="' + Y(k.target).toFixed(1) + '" stroke="#d4af5a" stroke-width="1.5" stroke-dasharray="6 6"/>';
-    t.forEach(function (v, i) { if (v == null) return; pts.push(X(i).toFixed(1) + ',' + Y(v).toFixed(1)); var st = k.target != null ? stU(k, v, null) : 'flat'; dots += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="5" fill="' + (k.target != null ? STC[st] : '#9fb2c8') + '" stroke="#061629" stroke-width="2"/>'; });
-    var xl = (labels || []).map(function (l, i) { return (t.length > 8 && i % 2 && i !== t.length - 1) ? '' : '<text x="' + X(i).toFixed(1) + '" y="212" text-anchor="middle" fill="#7f95ae" font-size="11">' + esc(l) + '</text>'; }).join('');
-    return '<svg viewBox="0 0 640 220" style="width:100%;height:250px" role="img" aria-label="แนวโน้ม ' + esc(nameOf(k)) + '">' + g + '<polyline class="arc" points="' + pts.join(' ') + '" fill="none" stroke="#9fb2c8" stroke-width="2.5"/>' + dots + xl + '</svg>';
+    for (var j = 0; j < 4; j++) { var v = hi - (hi - lo) * j / 3; g += '<line x1="54" x2="628" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" style="stroke:var(--ln)"/><text x="46" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--mut2)" font-size="11">' + esc(k.unit === 'baht' ? Math.round(v / 1000).toLocaleString('en-US') + 'k' : v.toFixed(1)) + '</text>'; }
+    if (k.target != null) g += '<line x1="54" x2="628" y1="' + Y(k.target).toFixed(1) + '" y2="' + Y(k.target).toFixed(1) + '" style="stroke:var(--gold)" stroke-width="1.5" stroke-dasharray="6 6"/>';
+    t.forEach(function (v, i) { if (v == null) return; pts.push(X(i).toFixed(1) + ',' + Y(v).toFixed(1)); var st = k.target != null ? stU(k, v, null) : 'flat'; dots += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="5" style="fill:' + (k.target != null ? STC[st] : 'var(--mut)') + ';stroke:var(--bg)" stroke-width="2"/>'; });
+    var xl = (labels || []).map(function (l, i) { return (t.length > 8 && i % 2 && i !== t.length - 1) ? '' : '<text x="' + X(i).toFixed(1) + '" y="212" text-anchor="middle" style="fill:var(--mut2)" font-size="11">' + esc(l) + '</text>'; }).join('');
+    return '<svg viewBox="0 0 640 220" style="width:100%;height:250px" role="img" aria-label="แนวโน้ม ' + esc(nameOf(k)) + '">' + g + '<polyline class="arc" points="' + pts.join(' ') + '" fill="none" style="stroke:var(--mut)" stroke-width="2.5"/>' + dots + xl + '</svg>';
   }
   function drillK(M, k) {
     var h = '<div class="g12 rise"><div class="pn kbig"><div class="kick" style="text-align:left">' + esc(dimName(k.dim)) + '</div><h2 style="margin:0;font-size:28px;font-weight:600;line-height:1.3">' + esc(nameOf(k)) + '</h2><div class="v">' + esc(fmt(k, k.v)) + '</div>' +
       '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="' + dCls(k, k.d0) + '" style="font-size:20px">' + esc(fmtD(k, k.d0) || '–') + '</span>' + chip(k.st) + '</div>' +
       '<div class="small mut" style="font-size:14px">' + esc([k.target != null ? 'เกณฑ์ ' + fmtT(k) : 'ยังไม่ตั้งเกณฑ์', k.dir < 0 ? 'ต่ำ = ดี' : '', k.mtd != null ? 'สะสมเดือน ' + fmt(k, k.mtd) : '', cmpLabel(M.rec)].filter(Boolean).join(' · ')) + '</div></div>' +
-      '<div class="pn" style="padding:22px 26px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3 style="margin:0;font-size:18px">แนวโน้ม</h3><span class="small mut">' + (k.target != null ? '<span style="color:#d4af5a">- - -</span> เกณฑ์ · จุดสีตามสถานะ' : '') + '</span></div>' + trendSvg(k, M.rec.tl) + '</div></div>';
+      '<div class="pn" style="padding:22px 26px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3 style="margin:0;font-size:18px">แนวโน้ม</h3><span class="small mut">' + (k.target != null ? '<span style="color:var(--goldtx)">- - -</span> เกณฑ์ · จุดสีตามสถานะ' : '') + '</span></div>' + trendSvg(k, M.rec.tl) + '</div></div>';
     var regs = (k.r || []).filter(function (x) { return x[1] != null; }), dcs = (k.d || []).filter(function (x) { return x[1] != null; });
     var regH = '', dcH = '';
     if (regs.length) {
@@ -287,16 +287,16 @@
     M.ks.forEach(function (k) {
       var r = k.rv[key]; if (!r || r[1] == null) return; var st = stU(k, r[1], k.v); if (c[st] != null) c[st]++;
       var all = (k.r || []).filter(function (x) { return x[1] != null; }), rk = 1; all.forEach(function (x) { if ((x[1] - r[1]) * k.dir > 0) rk++; });
-      tiles.push('<button type="button" class="rb pn tile cd" data-k="' + esc(k.id) + '"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span style="font-size:14px;color:#c9d6e5">' + esc(nameOf(k)) + '</span>' + chip(st) + '</div><div class="v">' + esc(fmt(k, r[1])) + '</div><div class="small mut">อันดับ ' + rk + '/' + all.length + ' ภาค</div></button>');
+      tiles.push('<button type="button" class="rb pn tile cd" data-k="' + esc(k.id) + '"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span style="font-size:14px;color:var(--ink2)">' + esc(nameOf(k)) + '</span>' + chip(st) + '</div><div class="v">' + esc(fmt(k, r[1])) + '</div><div class="small mut">อันดับ ' + rk + '/' + all.length + ' ภาค</div></button>');
     });
     var dcs = R.dcs.filter(function (d) { return M.dc[d].n; }).sort(function (a, b) { return M.dc[a].rank - M.dc[b].rank; });
     var cols = M.ks.filter(function (k) { return !k.parent && dcs.some(function (d) { return k.dv[d]; }); });
     var h = '<div class="pn rise" style="padding:26px 30px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:16px"><div><div class="kick" style="text-align:left">ภาค</div><h2 style="margin:0;font-size:34px;font-weight:600">' + esc(R.name) + '</h2><div class="small mut" style="font-size:14px">' + dcs.length + ' DC · ' + esc(perLabel(M.rec.mode, M.rec.a, M.rec.b)) + '</div></div>' +
-      '<div style="display:flex;gap:12px;justify-content:center">' + [['ok', 'ผ่าน', '#4c9bff'], ['warn', 'เฝ้าระวัง', '#f5b942'], ['bad', 'ไม่ผ่าน', '#ff6b5b']].map(function (x) { return '<div style="text-align:center;border:1px solid ' + x[2] + ';border-radius:14px;padding:10px 18px"><div style="font-size:34px;font-weight:700;color:' + x[2] + ';line-height:1.1">' + c[x[0]] + '</div><div class="small mut">' + x[1] + '</div></div>'; }).join('') + '</div>' +
+      '<div style="display:flex;gap:12px;justify-content:center">' + [['ok', 'ผ่าน', 'var(--good)'], ['warn', 'เฝ้าระวัง', 'var(--warn)'], ['bad', 'ไม่ผ่าน', 'var(--bad)']].map(function (x) { return '<div style="text-align:center;border:1px solid ' + x[2] + ';border-radius:14px;padding:10px 18px"><div style="font-size:34px;font-weight:700;color:' + x[2] + ';line-height:1.1">' + c[x[0]] + '</div><div class="small mut">' + x[1] + '</div></div>'; }).join('') + '</div>' +
       '<div class="small mut" style="text-align:right;font-size:14px">กดการ์ดเพื่อดูตัวชี้วัด · กดชื่อ DC เพื่อดู DC</div></div>';
     if (tiles.length) h += '<div class="tiles" style="' + tilesCls(tiles.length) + '">' + tiles.join('') + '</div>';
     if (dcs.length && cols.length) h += '<div class="pn" style="padding:22px 24px"><h3 style="margin:0 0 8px;font-size:18px">DC ในภาค <span class="small mut" style="font-weight:400">ดี → แย่ (สัดส่วนที่ผ่าน → ระยะห่างจากเกณฑ์)</span></h3><div style="overflow-x:auto"><table class="ht" style="font-size:13px"><thead><tr><th scope="col" style="text-align:left;width:4%">#</th><th scope="col" style="text-align:left;width:12%">DC</th>' + cols.map(function (k) { return '<th scope="col" style="font-size:12px">' + esc(mini(k)) + '</th>'; }).join('') + '<th scope="col" style="width:6%">ผ่าน</th></tr></thead><tbody>' +
-      dcs.map(function (d) { var o = M.dc[d]; return '<tr><td class="mut">' + o.rank + '</td><th scope="row" style="text-align:left"><button type="button" class="lnk" data-d="' + esc(d) + '">' + esc(o.name) + '</button></th>' + cols.map(function (k) { var r = k.dv[d], st = r ? stU(k, r[1], k.v) : 'n'; return '<td><div class="cell s-' + st + '">' + esc(r ? fmt(k, r[1]).replace(' บ.', '').replace(' นาที', '') : '–') + '</div></td>'; }).join('') + '<td style="text-align:center;color:#d4af5a;font-weight:700">' + o.ok + '/' + o.n + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+      dcs.map(function (d) { var o = M.dc[d]; return '<tr><td class="mut">' + o.rank + '</td><th scope="row" style="text-align:left"><button type="button" class="lnk" data-d="' + esc(d) + '">' + esc(o.name) + '</button></th>' + cols.map(function (k) { var r = k.dv[d], st = r ? stU(k, r[1], k.v) : 'n'; return '<td><div class="cell s-' + st + '">' + esc(r ? fmt(k, r[1]).replace(' บ.', '').replace(' นาที', '') : '–') + '</div></td>'; }).join('') + '<td style="text-align:center;color:var(--goldtx);font-weight:700">' + o.ok + '/' + o.n + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
     else if (!dcs.length) h += '<div class="pn empty small">ยังไม่มีข้อมูลว่า DC ใดอยู่ในภาคนี้</div>';
     return h;
   }
@@ -304,7 +304,7 @@
     var o = M.dc[key], tiles = [];
     M.ks.forEach(function (k) {
       var r = k.dv[key]; if (!r || r[1] == null) return; var st = stU(k, r[1], k.v), all = (k.d || []).filter(function (x) { return x[1] != null; }), rk = 1; all.forEach(function (x) { if ((x[1] - r[1]) * k.dir > 0) rk++; });
-      tiles.push('<button type="button" class="rb pn tile cd" data-k="' + esc(k.id) + '"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span style="font-size:14px;color:#c9d6e5">' + esc(nameOf(k)) + '</span>' + chip(st) + '</div><div class="v">' + esc(fmt(k, r[1])) + '</div><div class="small mut" style="display:flex;justify-content:space-between;gap:6px"><span>' + esc(k.target != null ? 'เกณฑ์ ' + fmtT(k) : 'บริษัท ' + fmt(k, k.v)) + '</span><span>อันดับ ' + rk + '/' + all.length + '</span></div></button>');
+      tiles.push('<button type="button" class="rb pn tile cd" data-k="' + esc(k.id) + '"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span style="font-size:14px;color:var(--ink2)">' + esc(nameOf(k)) + '</span>' + chip(st) + '</div><div class="v">' + esc(fmt(k, r[1])) + '</div><div class="small mut" style="display:flex;justify-content:space-between;gap:6px"><span>' + esc(k.target != null ? 'เกณฑ์ ' + fmtT(k) : 'บริษัท ' + fmt(k, k.v)) + '</span><span>อันดับ ' + rk + '/' + all.length + '</span></div></button>');
     });
     var R = o.reg && M.reg[o.reg];
     var h = '<div class="pn rise" style="padding:26px 30px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:16px"><div><div class="kick" style="text-align:left">DC</div><h2 style="margin:0;font-size:34px;font-weight:600">' + esc(o.name) + '</h2>' + (R ? '<button type="button" class="lnk small mut" data-r="' + esc(R.key) + '">' + esc(R.name) + ' ›</button>' : '') + '</div>' +
@@ -330,6 +330,17 @@
   [].forEach.call(document.querySelectorAll('.ex-seg button'), function (b) { b.onclick = function () { if (b.dataset.m !== S.m) go(b.dataset.m); }; });
   $('exPrev').onclick = function () { var L = S.idx[S.m] || [], i = L.indexOf(S.a); if (i > 0) go(S.m, L[i - 1]); };
   $('exNext').onclick = function () { var L = S.idx[S.m] || [], i = L.indexOf(S.a); if (i >= 0 && i < L.length - 1) go(S.m, L[i + 1]); };
+  /* ธีม: กลางคืน (ค่าเริ่มต้น) / สว่าง / กรมท่า · จำในเบราว์เซอร์ */
+  var THEME_BG = { dark: '#061629', light: '#f3f5f8', navy: '#1b3a63' };
+  function setTheme(t) {
+    if (!THEME_BG[t]) t = 'dark';
+    if (t === 'dark') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('nimex-exec-theme', t); } catch (e) {}
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = THEME_BG[t];
+    [].forEach.call(document.querySelectorAll('.ex-theme button'), function (b) { var on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
+  [].forEach.call(document.querySelectorAll('.ex-theme button'), function (b) { b.onclick = function () { setTheme(b.dataset.t); }; });
+  setTheme(document.documentElement.dataset.theme || 'dark');
   $('exShare').onclick = function () { if (window.HUB_EXEC_EXPORT) window.HUB_EXEC_EXPORT.open(); else toast('กำลังโหลดเครื่องมือส่งออก…'); };
   window.HUB_EXEC = { state: S, model: model, fmt: fmt, fmtD: fmtD, fmtT: fmtT, nameOf: nameOf, mini: mini, dimName: dimName, stK: stK, stU: stU, STT: STT, perLabel: perLabel, cmpLabel: cmpLabel, sortGood: sortGood, watch: watch, movers: movers, counts: counts, bkk: bkk, segName: segName, regionCols: regionCols, rkey: rkey, toast: toast, esc: esc, render: render, go: go };
   var sc = document.createElement('script'); sc.src = 'exec-export.js?v=2'; sc.async = true; document.body.appendChild(sc);
