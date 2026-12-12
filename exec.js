@@ -121,8 +121,11 @@
       M.ks.forEach(function (k) { if (k.parent) return; var r = k.dv[key]; if (!r || r[1] == null) return; var ref = k.target != null ? k.target : k.v; n++; if (stU(k, r[1], k.v) === 'ok') ok++; dist += (r[1] - ref) * k.dir / (k.unit === '%' ? 1 : Math.max(Math.abs(ref) * 0.05, 1)); });
       M.dc[key].ok = ok; M.dc[key].n = n; M.dc[key].score = n ? [ok / n, dist / n] : [-1, -1e9];
     });
-    var ord = keys.filter(function (k) { return M.dc[k].n; }).sort(function (a, b) { var A = M.dc[a].score, B = M.dc[b].score; return B[0] - A[0] || B[1] - A[1]; });
-    var rk2 = 0, prev = null; ord.forEach(function (key, i) { var s = M.dc[key].score.join('|'); if (s !== prev) { rk2 = i + 1; prev = s; } M.dc[key].rank = rk2; });
+    /* DC ที่มีผลน้อยกว่าครึ่งของตัวชี้วัดที่มากสุด (DC เล็ก มีข้อมูลบางระบบ) เรียงต่อท้าย ไม่ขึ้นไปอยู่อันดับต้นเพราะผ่าน 1/1 */
+    var maxN = Math.max.apply(null, keys.map(function (k) { return M.dc[k].n; }).concat([0]));
+    keys.forEach(function (k) { M.dc[k].low = M.dc[k].n < maxN / 2; });
+    var ord = keys.filter(function (k) { return M.dc[k].n; }).sort(function (a, b) { var A = M.dc[a], B = M.dc[b]; return (A.low - B.low) || B.score[0] - A.score[0] || B.score[1] - A.score[1]; });
+    var rk2 = 0, prev = null; ord.forEach(function (key, i) { var s = (M.dc[key].low ? 'L' : '') + M.dc[key].score.join('|'); if (s !== prev) { rk2 = i + 1; prev = s; } M.dc[key].rank = rk2; });
     M.dcOrder = ord;
     return M;
   }
@@ -329,6 +332,6 @@
   $('exNext').onclick = function () { var L = S.idx[S.m] || [], i = L.indexOf(S.a); if (i >= 0 && i < L.length - 1) go(S.m, L[i + 1]); };
   $('exShare').onclick = function () { if (window.HUB_EXEC_EXPORT) window.HUB_EXEC_EXPORT.open(); else toast('กำลังโหลดเครื่องมือส่งออก…'); };
   window.HUB_EXEC = { state: S, model: model, fmt: fmt, fmtD: fmtD, fmtT: fmtT, nameOf: nameOf, mini: mini, dimName: dimName, stK: stK, stU: stU, STT: STT, perLabel: perLabel, cmpLabel: cmpLabel, sortGood: sortGood, watch: watch, movers: movers, counts: counts, bkk: bkk, segName: segName, regionCols: regionCols, rkey: rkey, toast: toast, esc: esc, render: render, go: go };
-  var sc = document.createElement('script'); sc.src = 'exec-export.js?v=1'; sc.async = true; document.body.appendChild(sc);
+  var sc = document.createElement('script'); sc.src = 'exec-export.js?v=2'; sc.async = true; document.body.appendChild(sc);
   go(S.m);
 })();
