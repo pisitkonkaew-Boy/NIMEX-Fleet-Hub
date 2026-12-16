@@ -16,6 +16,20 @@
   function call(w, args, code) { w.__hubArgs = args; try { return w.eval('(function(A){' + code + '})(window.__hubArgs)'); } finally { w.__hubArgs = null; } }
   function has(w, names) { try { return names.every(function (n) { return w.eval('typeof ' + n) !== 'undefined'; }); } catch (e) { return false; } }
 
+
+  /* นับเที่ยวรถ CC แบบเดียวกับ ccStats ใน share.js ของหน้า Pickup (ฟังก์ชันนั้นไม่ได้เปิดให้เรียกจากภายนอก)
+     เที่ยวที่ลูกค้าทุกรายมีบิลและกล่องเป็น 0 ไม่นับ · ถ้าหน้า Pickup เปลี่ยนกติกา ต้องแก้ตรงนี้ด้วย */
+  function ccStats(P, T) {
+    var L = P.__hubLi, src = P.state.allLineItems || P.state.lineItems; if (!L || L.src !== src) { L = P.__hubLi = { src: src, m: new Map() }; src.forEach(function (l) { L.m.set(l.idx, l); }); }
+    var z = { n: 0, on: 0, de: 0, pe: 0 }, R = { all: { t: z }, trips: [] };
+    T.forEach(function (t) {
+      var st = t.status === 'ontime' ? 'on' : t.status === 'delay' ? 'de' : 'pe', cs = new Map();
+      t.lineItemIdx.forEach(function (ix) { var l = L.m.get(ix); if (!l) return; var k = l.customerCode || l.customer, o = cs.get(k) || { name: String(l.customer || '').trim() || 'D2D', b: 0, i: 0, st: st }; o.b += l.dryBills + l.coldBills; o.i += l.dryItems + l.coldItems; cs.set(k, o); });
+      var cus = Array.from(cs.values()).filter(function (o) { return o.b || o.i; }); if (!cus.length) return;
+      z.n++; z[st]++; R.trips.push({ t: t, st: st, cut: t.cutoffMin, cus: cus });
+    });
+    return R;
+  }
   var A = {};
 
   /* ---------- Car Performance: index วัน นับจากวันที่ 1 ของเดือนแรก (mInfo[0].m เป็น พ.ศ.) ---------- */
@@ -233,7 +247,7 @@
       return P.withPlanMode('new', function () {
         var A1 = P.state.trips.filter(inR), C1 = P.tripsNoExempt().filter(function (t) { return t.dominantProduct === 'เย็น' && inR(t); }), o = {};
         ['C', 'P', 'X', 'U'].forEach(function (k) {
-          var f = function (t) { return cls(t.vehicleType) === k; }, S = P.planStats(A1.filter(f)), K = P.ccStats(C1.filter(f)), g2 = function (x) { return [x.t.on, x.t.n]; }, dc = {};
+          var f = function (t) { return cls(t.vehicleType) === k; }, S = P.planStats(A1.filter(f)), K = ccStats(P, C1.filter(f)), g2 = function (x) { return [x.t.on, x.t.n]; }, dc = {};
           var ad = function (T, g) { T.trips.forEach(function (x) { var d = dc[x.t.dcCode] = dc[x.t.dcCode] || { AB: [0, 0], CC: [0, 0] }; d[g][1]++; if (x.st === 'on') d[g][0]++; }); }; ad(S, 'AB'); ad(K, 'CC');
           o[k] = { AB: g2(S.all), CC: g2(K.all), t: g2(S.t), l: g2(S.l), dc: dc };
         });
@@ -245,7 +259,7 @@
     deep: function (w, a, b, k) {   /* k = C / P / X → เฉพาะกลุ่มรถนั้น */
       var P = w.__pickupA, cls = this.cls;
       return P.withPlanMode('new', function () {
-        var inR = function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b && (!k || cls(t.vehicleType) === k); }, S = P.planStats(P.state.trips.filter(inR)), K = P.ccStats(P.tripsNoExempt().filter(function (t) { return t.dominantProduct === 'เย็น' && inR(t); }));
+        var inR = function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b && (!k || cls(t.vehicleType) === k); }, S = P.planStats(P.state.trips.filter(inR)), K = ccStats(P, P.tripsNoExempt().filter(function (t) { return t.dominantProduct === 'เย็น' && inR(t); }));
         var late = {}, cu = { AB: {}, CC: {} }, g2 = function (x) { return [x.t.on, x.t.n]; };
         var add = function (g, x, m, names) {
           var k = g + x.t.dcCode, seen = {}; (late[k] = late[k] || []).push(m == null ? null : Math.round(m));
@@ -270,17 +284,17 @@
       }
       return function (inv, plate) { return M.e[String(inv).trim()] || M.p[M.pk(plate)] || ''; };
     },
-    /* v38 · ใช้ในสรุปรถเข้ารับ + ต้นทุน (pickcost.js) · AB = หน้า AB แห้ง (planStats) · CC = หน้า CC เย็น (ccStats ของ share.js)
+    /* v38 · ใช้ในสรุปรถเข้ารับ + ต้นทุน (pickcost.js) · AB = หน้า AB แห้ง (planStats) · CC = หน้า CC เย็น (กติกาเดียวกับ ccStats ใน share.js ของหน้า Pickup)
        ค่าแต่ละช่อง = [ตรงเวลา, เที่ยวทั้งหมด, Delay, กำลังเข้าคลัง] */
     pack: function (w, a, b) {
-      var P = w.__pickupA; if (!P.ccStats || !P.planStats) throw new Error('หน้า Pickup Vehicle ในเบราว์เซอร์เป็นรุ่นเก่า · กด Ctrl+F5 แล้วลองใหม่');
+      var P = w.__pickupA; if (!P.planStats || !P.tripsNoExempt) throw new Error('หน้า Pickup Vehicle ในเบราว์เซอร์เป็นรุ่นเก่า · กด Ctrl+F5 แล้วลองใหม่');
       var inR = function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; }, z = function (x) { return x.n ? [x.on, x.n, x.de, x.pe] : null; }, names = {}, days = {};
       var side = function (ts, fn) { var by = {}, dc = {}; ts.forEach(function (t) { (by[t.dcCode] = by[t.dcCode] || []).push(t); names[t.dcCode] = P.dcShort ? P.dcShort(t.dcCode) : t.dcCode; }); Object.keys(by).forEach(function (c) { var v = z(fn(by[c])); if (v) dc[c] = v; }); return { t: z(fn(ts)), dc: dc }; };
       return P.withPlanMode('new', function () {
         var ts = P.state.trips.filter(inR), cc = P.tripsNoExempt().filter(function (t) { return t.dominantProduct === 'เย็น' && inR(t); });
         if (!ts.length && !cc.length) return null;
         ts.concat(cc).forEach(function (t) { days[t.dateKey] = 1; });
-        return { AB: side(ts, function (l) { return P.planStats(l).all.t; }), CC: side(cc, function (l) { return P.ccStats(l).all.t; }), names: names, days: Object.keys(days) };
+        return { AB: side(ts, function (l) { return P.planStats(l).all.t; }), CC: side(cc, function (l) { return ccStats(P, l).all.t; }), names: names, days: Object.keys(days) };
       });
     }
   };
