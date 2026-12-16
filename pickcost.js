@@ -240,7 +240,7 @@
     $('pcFresh').onclick = function () { ['pickup', 'inbound'].forEach(function (s) { window.HUB_FRAMES.drop(s); }); load(); };
     var tm; $('pcIss').oninput = function () { if (!CUR) return; U.txt[key()] = this.value.replace(/\s*\n\s*/g, ' '); var ks = Object.keys(U.txt); if (ks.length > 40) delete U.txt[ks[0]]; save(); clearTimeout(tm); tm = setTimeout(draw, 350); };
     $('pcAuto').onclick = function () { if (!CUR) return; delete U.txt[key()]; save(); $('pcIss').value = issues(CUR.M); draw(); };
-    $('pcPng').onclick = function () { var b = this; if (!CUR) return; b.disabled = true; var M = CUR.M; X().assets().then(function (A) { return X().svgToPng(image(A, M, txt()), 2); }).then(function (bl) { X().saveBlob(bl, 'NIMEX_Pickup-Cost_' + tag(M.p) + (U.fmt === 'long' ? '_Long.png' : '_16x9.png')); say('บันทึกภาพแล้ว'); }).catch(function (e) { say(e.message || 'สร้างภาพไม่สำเร็จ', true); }).then(function () { b.disabled = false; }); };
+    $('pcPng').onclick = function () { var b = this; if (!CUR || (U.fmt === 'long' && !CUR.X)) return; b.disabled = true; var M = CUR.M; X().assets().then(function (A) { return X().svgToPng(image(A, M, txt()), 2); }).then(function (bl) { X().saveBlob(bl, 'NIMEX_Pickup-Cost_' + tag(M.p) + (U.fmt === 'long' ? '_Long.png' : '_16x9.png')); say('บันทึกภาพแล้ว'); }).catch(function (e) { say(e.message || 'สร้างภาพไม่สำเร็จ', true); }).then(function () { b.disabled = false; }); };
     $('pcCopy').onclick = function () { var t = $('pcLine'), ok = function () { say('คัดลอกข้อความ LINE แล้ว'); }, old = function () { t.select(); document.execCommand('copy'); ok(); }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, old); else old(); };
     load();
   }
@@ -249,7 +249,9 @@
   var URLP = null;
   function draw() {
     if (!CUR) return; var M = CUR.M, t = txt(); $('pcLine').value = lineText(M, t);
-    if (!CUR.X) { CUR.X = deep(CUR.w[0], CUR.w[1], M.p, M.q); var fd = window.HUB_PICKLONG.find(M, CUR.X); $('pcFind').hidden = !fd.length; $('pcFind').innerHTML = '<b>เรื่องสำคัญ ' + fd.length + ' เรื่อง</b> <small>เห็นเฉพาะหน้านี้ ไม่อยู่ในภาพและข้อความ LINE</small><ol>' + fd.map(function (f) { return '<li><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></li>'; }).join('') + '</ol>'; }
+    if (!CUR.X && !CUR.xe) { try { CUR.X = deep(CUR.w[0], CUR.w[1], M.p, M.q); } catch (e) { CUR.xe = e; console.warn('[pickcost] deep', e); } }
+    if (!CUR.X && U.fmt === 'long') { $('pcPrev').innerHTML = ''; say('สร้างแบบยาวไม่สำเร็จ: ' + (CUR.xe && CUR.xe.message || '') + ' · ภาพ 16:9 ยังใช้ได้', true); return; }
+    if (CUR.X && !CUR.fd) { CUR.fd = 1; var fd = window.HUB_PICKLONG.find(M, CUR.X); $('pcFind').hidden = !fd.length; $('pcFind').innerHTML = '<b>เรื่องสำคัญ ' + fd.length + ' เรื่อง</b> <small>เห็นเฉพาะหน้านี้ ไม่อยู่ในภาพและข้อความ LINE</small><ol>' + fd.map(function (f) { return '<li><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></li>'; }).join('') + '</ol>'; }
     return X().assets().then(function (A) { if (!CUR || CUR.M !== M) return; if (URLP) URL.revokeObjectURL(URLP); URLP = URL.createObjectURL(new Blob([image(A, M, t)], { type: 'image/svg+xml' })); $('pcPrev').innerHTML = '<img alt="ตัวอย่างภาพสรุปรถเข้ารับและต้นทุน" src="' + URLP + '">'; });
   }
   function load() {
