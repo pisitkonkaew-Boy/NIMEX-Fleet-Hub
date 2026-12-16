@@ -133,6 +133,15 @@
       var by = {}; rows.forEach(function (r) { (by[r.dc] = by[r.dc] || { n: r.dc + ' ' + r.dn, r: [] }).r.push(r); });
       var dc = Object.keys(by).map(function (k) { var p = pick(NX.C.aggregate(by[k].r)); return [by[k].n, p[0], p[1]]; });
       return { v: t[0], cnt: t[1], region: [], dc: dc };
+    },
+    /* v38 · ใช้ในสรุปรถเข้ารับ + ต้นทุน (pickcost.js): ผลรวม AB/CC ทั้งหมดและราย DC จาก NX.C.aggregate เดิม · ไม่ขึ้นกับตัวกรองบนหน้า */
+    kpi: function (w) { return w.NX.C.SETTINGS.kpi; },
+    pack: function (w, a, b) {
+      var NX = w.NX, B1 = pd(b); B1.setHours(23, 59, 59);
+      var rows = NX.between(pd(a), B1, { dc: 'all', group: 'all', trip: 'all', work: 'all', route: '', plate: '' }); if (!rows.length) return null;
+      var by = {}, days = {}, dc = {}; rows.forEach(function (r) { (by[r.dc] = by[r.dc] || []).push(r); days[iso(r.dateObj)] = 1; });
+      Object.keys(by).forEach(function (k) { dc[k] = NX.C.aggregate(by[k]); });
+      return { t: NX.C.aggregate(rows), dc: dc, days: Object.keys(days) };
     }
   };
 
@@ -170,21 +179,36 @@
       ontimeCC: { name: 'เวลาเข้ารับ BKK OnTime · CC', unit: '%', dir: 1 }
     },
     calc: function (w, key, a, b) {
-      /* v33: ใช้ "แผนใหม่" เสมอ (ไม่ขึ้นกับแผนที่เลือกค้างไว้ในหน้า Pickup ของเบราว์เซอร์นั้น) · ถ่ายเที่ยวตามแผนใหม่ไว้ครั้งเดียวต่อชุดข้อมูล
-         ไม่มีแผนลูกค้าใน Sheet → ใช้แผนเดิม */
-      var P = w.__pickupA, src = P.state.trips, all = src;
-      if (P.withPlanMode && P.hasPlan && P.hasPlan()) {
-        if (!w.__hubNew || w.__hubNew.src !== src) { var nt = P.withPlanMode('new', function () { return P.state.trips.slice(); }); src = P.state.trips; w.__hubNew = { src: src, trips: nt }; }
-        all = w.__hubNew.trips;
-      }
-      var ts = all.filter(function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; });
-      if (!ts.length) return null;
-      var isNew = all !== src, seg = key === 'ontimeAB' ? 'AB' : key === 'ontimeCC' ? 'CC' : '';
-      var pick = function (x) { if (!seg) return [x.ontimePct * 100, x.ontime, x.total]; var t = x['total' + seg], o = x['ontime' + seg]; return t ? [o / t * 100, o, t] : [null, 0, 0]; };
-      var k = P.computeKPISet(ts), by = {}, kp = pick(k); if (kp[0] == null) return null;
-      ts.forEach(function (t) { var n = P.dcShortLabel ? P.dcShortLabel(t.dcCode) : t.dcCode; (by[n] = by[n] || []).push(t); });
-      var note = isNew ? (seg === 'AB' ? 'แผนใหม่ · กลุ่มทัน Cut off' : seg === 'CC' ? 'แผนใหม่ · กลุ่มตก Cut off' : 'แผนใหม่') : '';
-      return { v: kp[0], n: [kp[1], kp[2]], note: note, region: [], dc: Object.keys(by).map(function (n) { var x = pick(P.computeKPISet(by[n])); return [n, x[0], x[2]]; }).filter(function (r) { return r[1] != null; }) };
+      /* v33: ใช้ "แผนใหม่" เสมอ · v38: นับด้วย planStats ตัวเดียวกับหน้า Pickup (ไม่นับลูกค้าที่บิลและกล่องเป็น 0) ตัวเลขจึงตรงกับหน้า Pickup
+         ช่อง AB = กลุ่มทัน Cut off · CC = กลุ่มตก Cut off · ไม่มีแผนลูกค้าใน Sheet → computeKPISet แบบแผนเดิม */
+      var P = w.__pickupA, seg = key === 'ontimeAB' ? 'AB' : key === 'ontimeCC' ? 'CC' : '', isNew = !!(P.planStats && P.withPlanMode && P.hasPlan && P.hasPlan());
+      var run = function () {
+        var ts = P.state.trips.filter(function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; }); if (!ts.length) return null;
+        var pick = function (list) {
+          var on, n;
+          if (isNew) { var z = P.planStats(list)[seg === 'AB' ? 't' : seg === 'CC' ? 'l' : 'all'].t; on = z.on; n = z.n; }
+          else { var k = P.computeKPISet(list); on = k['ontime' + seg]; n = k['total' + seg]; }
+          return n ? [on / n * 100, on, n] : [null, 0, 0];
+        };
+        var kp = pick(ts), by = {}; if (kp[0] == null) return null;
+        ts.forEach(function (t) { var nm = P.dcShortLabel ? P.dcShortLabel(t.dcCode) : t.dcCode; (by[nm] = by[nm] || []).push(t); });
+        var note = isNew ? (seg === 'AB' ? 'แผนใหม่ · กลุ่มทัน Cut off' : seg === 'CC' ? 'แผนใหม่ · กลุ่มตก Cut off' : 'แผนใหม่') : '';
+        return { v: kp[0], n: [kp[1], kp[2]], note: note, region: [], dc: Object.keys(by).map(function (nm) { var x = pick(by[nm]); return [nm, x[0], x[2]]; }).filter(function (r) { return r[1] != null; }) };
+      };
+      return isNew ? P.withPlanMode('new', run) : run();
+    },
+    /* v38 · ใช้ในสรุปรถเข้ารับ + ต้นทุน (pickcost.js) · AB = หน้า AB แห้ง (planStats) · CC = หน้า CC เย็น (ccStats ของ share.js)
+       ค่าแต่ละช่อง = [ตรงเวลา, เที่ยวทั้งหมด, Delay, กำลังเข้าคลัง] */
+    pack: function (w, a, b) {
+      var P = w.__pickupA; if (!P.ccStats || !P.planStats) throw new Error('หน้า Pickup Vehicle ในเบราว์เซอร์เป็นรุ่นเก่า · กด Ctrl+F5 แล้วลองใหม่');
+      var inR = function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; }, z = function (x) { return x.n ? [x.on, x.n, x.de, x.pe] : null; }, names = {}, days = {};
+      var side = function (ts, fn) { var by = {}, dc = {}; ts.forEach(function (t) { (by[t.dcCode] = by[t.dcCode] || []).push(t); names[t.dcCode] = P.dcShort ? P.dcShort(t.dcCode) : t.dcCode; }); Object.keys(by).forEach(function (c) { var v = z(fn(by[c])); if (v) dc[c] = v; }); return { t: z(fn(ts)), dc: dc }; };
+      return P.withPlanMode('new', function () {
+        var ts = P.state.trips.filter(inR), cc = P.tripsNoExempt().filter(function (t) { return t.dominantProduct === 'เย็น' && inR(t); });
+        if (!ts.length && !cc.length) return null;
+        ts.concat(cc).forEach(function (t) { days[t.dateKey] = 1; });
+        return { AB: side(ts, function (l) { return P.planStats(l).all.t; }), CC: side(cc, function (l) { return P.ccStats(l).all.t; }), names: names, days: Object.keys(days) };
+      });
     }
   };
 

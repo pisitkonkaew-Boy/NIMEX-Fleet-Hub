@@ -470,3 +470,8 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .km-heat td:first-child{text-align:left;font-weight:500;background:none;white-space:normal;min-width:150px}
 .km-heat td.a{background:#123f8c;color:#fff}.km-heat td.b{background:#6e93d6;color:#fff}.km-heat td.c{background:#d4a72c;color:#fff}.km-heat td.f{background:#b8334a;color:#fff}.km-heat td.na{background:var(--bg);color:var(--muted)}
 .km-heat tr.tot td{border-top:2px solid var(--gold-l);font-weight:800}
+
+/* v38 สรุปรถเข้ารับ + ต้นทุน */
+.pc-prev img{width:100%;display:block;border-radius:12px;border:1px solid var(--line);margin:8px 0 14px}
+.pc-l{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.pc-ta{width:100%;font:inherit;font-size:13.5px;border:1px solid var(--line2);border-radius:12px;padding:10px;background:var(--panel);color:var(--ink);margin-bottom:10px}

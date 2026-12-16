@@ -644,12 +644,12 @@
   function build() {
     if ($('rep')) return;
     var d = document.createElement('div'); d.id = 'rep'; d.className = 'rep'; d.hidden = true; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'ศูนย์รายงาน');
-    d.innerHTML = '<div class="rep-in"><header class="rep-h"><h2>ศูนย์รายงาน <small>สรุปผลสำหรับประชุมและนำเสนอ</small></h2><div class="rep-tabs"><button type="button" data-tab="make" class="on">สร้างรายงาน</button><button type="button" data-tab="set">ตั้งค่า KPI</button></div><button type="button" class="rep-x" aria-label="ปิด">✕</button></header>' +
-      '<div class="rep-b" id="repMake"></div><div class="rep-b" id="repSet" hidden></div></div>' +
+    d.innerHTML = '<div class="rep-in"><header class="rep-h"><h2>ศูนย์รายงาน <small>สรุปผลสำหรับประชุมและนำเสนอ</small></h2><div class="rep-tabs"><button type="button" data-tab="make" class="on">สร้างรายงาน</button><button type="button" data-tab="pc">สรุปรถเข้ารับ + ต้นทุน</button><button type="button" data-tab="set">ตั้งค่า KPI</button></div><button type="button" class="rep-x" aria-label="ปิด">✕</button></header>' +
+      '<div class="rep-b" id="repMake"></div><div class="rep-b" id="repPc" hidden></div><div class="rep-b" id="repSet" hidden></div></div>' +
       '<div class="rep-show" id="repShow" hidden><img alt=""><div class="rep-nav"><button type="button" data-go="-1" aria-label="ก่อนหน้า">‹</button><span></span><button type="button" data-go="1" aria-label="ถัดไป">›</button><button type="button" data-go="x" aria-label="ปิด">✕</button></div></div>';
     document.body.appendChild(d);
     d.querySelector('.rep-x').onclick = close;
-    [].forEach.call(d.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { [].forEach.call(d.querySelectorAll('[data-tab]'), function (x) { x.classList.toggle('on', x === b); }); $('repMake').hidden = b.dataset.tab !== 'make'; $('repSet').hidden = b.dataset.tab !== 'set'; if (b.dataset.tab === 'set') renderSet(); }; });
+    [].forEach.call(d.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { [].forEach.call(d.querySelectorAll('[data-tab]'), function (x) { x.classList.toggle('on', x === b); }); $('repMake').hidden = b.dataset.tab !== 'make'; $('repSet').hidden = b.dataset.tab !== 'set'; $('repPc').hidden = b.dataset.tab !== 'pc'; if (b.dataset.tab === 'pc' && window.HUB_PICKCOST) window.HUB_PICKCOST.render($('repPc')); if (b.dataset.tab === 'set') renderSet(); }; });
     document.addEventListener('keydown', function (e) { if (!$('rep') || $('rep').hidden) return; if (!$('repShow').hidden) { if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') show(SHOW.i + 1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') show(SHOW.i - 1); else if (e.key === 'Escape') hideShow(); return; } if (e.key === 'Escape') close(); });
   }
   function open() { build(); $('rep').hidden = false; document.body.style.overflow = 'hidden'; ensure(Object.keys(sysNeeded())); renderMake(); loadPrivate(); }
@@ -1577,7 +1577,7 @@
 
   /* drop: ทิ้งหน้าที่โหลดไว้หลังเติมไฟล์ใหม่ (import.js) ครั้งต่อไปจะโหลดข้อมูลล่าสุด */
   function dropFrame(sys) { try { if (FE[sys]) FE[sys].remove(); } catch (e) {} delete FE[sys]; delete FT[sys]; delete FR[sys]; delete ST[sys]; Object.keys(CACHE).forEach(function (k) { if (k.indexOf(sys + '|') === 0) delete CACHE[k]; }); renderStatus(); }
-  window.HUB_FRAMES = { load: frameFor, drop: dropFrame };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) และ import.js (ศูนย์เติมไฟล์) */
+  window.HUB_FRAMES = { load: frameFor, drop: dropFrame, old: refreshOld };   /* ใช้ร่วมกับ health.js (สุขภาพข้อมูล) และ import.js (ศูนย์เติมไฟล์) */
   window.HUB_REPORT = { open: open, onShared: function () { EDIT = null; }, _calc: calc, _period: period,
     /* ใช้ร่วมกับ KPI Monthly (kpim.js): ฟอนต์/โลโก้ฝังในภาพ, แปลง SVG → PNG, บันทึกไฟล์, ไลบรารี ZIP/PPTX, สีของ 3 แบบภาพ */
     _x: { assets: assets, smallLogo: smallLogo, svgToPng: svgToPng, saveBlob: saveBlob, loadLib: loadLib, CDN: CDN, themes: THEMES },
