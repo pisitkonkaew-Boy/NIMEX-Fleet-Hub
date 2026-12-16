@@ -15,13 +15,14 @@
     var r = { b: 0, rv: 0, co: 0, pt: 0, bl: 0, cars: 0, vd: 0 }; if (i) { var s = i.AB.map(function (v, n) { return v + i.CC[n]; }); r = { b: s[0], rv: s[1], co: s[2], pt: s[3], bl: s[4], cars: i.cars, vd: i.vd }; }
     var on = o ? [o.AB[0] + o.CC[0], o.AB[1] + o.CC[1]] : [0, 0];
     r.pct = rt(r.co, r.rv); r.on = on; r.ot = rt(on[0], on[1]); r.AB = i ? i.AB : [0, 0, 0]; r.CC = i ? i.CC : [0, 0, 0]; r.oAB = o ? o.AB : [0, 0]; r.oCC = o ? o.CC : [0, 0]; r.dc = i ? i.dc || {} : {}; r.V = i && i.V || [0, 0, []]; r.R = i && i.R || [0, 0, []];
+    r.px = i ? i.AB[5] + i.CC[5] : 0; r.IN = i && i.IN; r.DI = i && i.DI; r.t = o && o.t; r.l = o && o.l; r.od = o && o.dc || {};
     r.rd = r.vd ? r.rv / r.vd : null; r.cv = r.vd ? r.co / r.vd : null; r.bd = r.vd ? r.bl / r.vd : null; r.pb = r.b ? r.pt / r.b : null; r.cb = r.bl ? r.co / r.bl : null; return r;
   }
   /* raw = { i:[ปัจจุบัน, ก่อน], o:[…], trend:[{l, i, o}], dcs, kpi } */
   function model(raw) {
     var M = { g: {}, kpi: raw.kpi, dcs: raw.dcs, trend: [] }, tot = 0, ex = 0;
     GS.forEach(function (g) { var k = g[0], c = one(raw.i[0] && raw.i[0][k], raw.o[0] && raw.o[0][k]), p = one(raw.i[1] && raw.i[1][k], raw.o[1] && raw.o[1][k]); c.ex = c.co - c.rv * raw.kpi / 100; M.g[k] = { c: c, p: p }; tot += c.rv; ex += Math.max(0, c.ex); });
-    var u = raw.i[0] && raw.i[0].U; M.u = u ? { b: u.AB[0] + u.CC[0], rv: u.AB[1] + u.CC[1] } : { b: 0, rv: 0 }; M.rv = tot; M.ex = ex;
+    var u = raw.i[0] && raw.i[0].U; M.u = u ? { b: u.AB[0] + u.CC[0], rv: u.AB[1] + u.CC[1] } : { b: 0, rv: 0 }; M.rv = tot; M.ex = ex; M.late = raw.late || {}; M.heat = raw.heat || { cols: [], g: {} };
     M.trend = raw.trend.map(function (t) { var o = { l: t.l }; GS.forEach(function (g) { var x = one(t.i && t.i[g[0]], t.o && t.o[g[0]]); o['c' + g[0]] = x.pct; o['o' + g[0]] = x.ot; }); return o; });
     while (M.trend.length > 1 && GS.every(function (g) { return M.trend[0]['c' + g[0]] == null && M.trend[0]['o' + g[0]] == null; })) M.trend.shift();
     return M;
@@ -67,12 +68,60 @@
     });
     if (cost) { var kx = x0 + bw * M.kpi / top; s += L(kx, y0 - 4, kx, y1, C.bad, 2, 'stroke-dasharray="6 5"'); } return s;
   }
-  /* DC × กลุ่มรถ */
+  /* DC × กลุ่มรถ: ซ้าย % ค่าจ้าง + บาทที่เกิน · ขวา Ontime (AB + CC) */
+  var oc = function (v) { return v == null ? C.flat : v >= 90 ? C.good : v >= 80 ? C.ink : C.bad; };
   function dcT(M, x, y, w, h, no) {
-    var s = box(x, y, w, h, no, 'ราย DC × กลุ่มรถ', '% ค่าจ้าง และบาทที่เกิน KPI'), c0 = 190, cw = (w - c0 - 24) / 3, y0 = y + 92, rh = (h - 92 - 14) / M.dcs.length;
+    var s = box(x, y, w, h, no, 'ราย DC × กลุ่มรถ', 'ซ้าย = % ค่าจ้าง · ขวา = Ontime %'), c0 = w < 1000 ? 168 : 190, cw = (w - c0 - 20) / 3, y0 = y + 92, rh = (h - 92 - 14) / M.dcs.length;
     GS.forEach(function (g, i) { var cx = x + c0 + cw * (i + .5), b = tw(g[1], 16, 600); s += dotG(cx - b / 2 - 8, y + 70, g) + T(cx + 6, y + 76, g[1], 16, 600, C.ink, 'middle'); });
-    M.dcs.forEach(function (d, r) { var yy = y0 + r * rh; s += L(x + 20, yy, x + w - 20, yy) + T(x + 24, yy + rh / 2 + 6, d.n, 17, 600); GS.forEach(function (g, i) { var a = M.g[g[0]].c.dc[d.c], cx = x + c0 + cw * i + 5, bw = cw - 10; if (!a || !a[1]) { s += T(cx + bw / 2, yy + rh / 2 + 6, '–', 16, 400, C.flat, 'middle'); return; } var p = a[2] / a[1] * 100, e = a[2] - a[1] * M.kpi / 100, bad = e > 0; s += R(cx, yy + 5, bw, rh - 10, 8, p > 2 * M.kpi * .75 ? C.badB : bad ? '#fff4f2' : C.goodB) + T(cx + bw / 2, yy + rh / 2 - 2, P(p), 19, 700, bad ? C.bad : C.good, 'middle') + T(cx + bw / 2, yy + rh / 2 + 19, (bad ? 'เกิน ' + N(e) : 'ไม่เกิน KPI') + ' · ' + N(a[0]) + ' ใบ', 13.5, 400, C.mut, 'middle'); }); });
+    M.dcs.forEach(function (d, r) {
+      var yy = y0 + r * rh; s += L(x + 20, yy, x + w - 20, yy) + T(x + 24, yy + rh / 2 + 6, d.n, w < 1000 ? 16 : 17, 600);
+      GS.forEach(function (g, i) {
+        var a = M.g[g[0]].c.dc[d.c], q = M.g[g[0]].c.od[d.c], q0 = M.g[g[0]].p.od[d.c], cx = x + c0 + cw * i + 4, bw = cw - 8, hf = bw / 2, my = yy + rh / 2, n = q ? [q.AB[0] + q.CC[0], q.AB[1] + q.CC[1]] : [0, 0], n0 = q0 ? [q0.AB[0] + q0.CC[0], q0.AB[1] + q0.CC[1]] : [0, 0], ot = rt(n[0], n[1]), od = df(ot, rt(n0[0], n0[1]));
+        if ((!a || !a[1]) && ot == null) { s += T(cx + hf, my + 6, 'ไม่มีงาน', 14, 400, C.flat, 'middle'); return; }
+        var p = a && a[1] ? a[2] / a[1] * 100 : null, e = a ? a[2] - a[1] * M.kpi / 100 : 0, bad = e > 0;
+        s += R(cx, yy + 5, bw, rh - 10, 8, '#f6f8fc') + (p == null ? '' : R(cx, yy + 5, hf, rh - 10, 8, p > 1.5 * M.kpi ? C.badB : bad ? '#fff1ee' : C.goodB)) + T(cx + hf / 2, my - 2, P(p), 17, 700, p == null ? C.flat : bad ? C.bad : C.good, 'middle') + T(cx + hf / 2, my + 18, p == null ? '' : bad ? 'เกิน ' + N(e) : 'ไม่เกิน', 13, 400, C.mut, 'middle') +
+          T(cx + hf * 1.5, my - 2, P(ot), 17, 700, oc(ot), 'middle') + (ot == null ? '' : w > 1000 && od != null ? '<text x="' + (cx + hf * 1.5) + '" y="' + (my + 18) + '" font-size="13" fill="' + C.mut + '" text-anchor="middle">' + n[0] + '/' + n[1] + '<tspan dx="8" font-weight="600" fill="' + co(od, 1) + '">' + dt(od) + '</tspan></text>' : T(cx + hf * 1.5, my + 18, n[0] + '/' + n[1], 13, 400, C.mut, 'middle'));
+      });
+    });
     return s;
+  }
+  /* Ontime ตามช่วงย่อย × กลุ่มรถ */
+  function heat(M, x, y, w, h, no, sub) {
+    var s = box(x, y, w, h, no, 'Ontime % กลุ่มรถ ' + sub, 'สายช่วงไหน กลุ่มไหน'), cols = M.heat.cols, hw = Math.min(79, 474 / (cols.length || 1)), hc = function (v) { return v >= 90 ? ['#1d57b8', '#fff'] : v >= 80 ? ['#c9dafa', C.ink] : v >= 60 ? ['#fbd0cc', C.ink] : ['#d92626', '#fff']; };
+    ['AB', 'CC'].forEach(function (k, j) { var bx = x + 178 + j * 496; s += tag(bx, y + 82, k) + T(bx + 46, y + 82, k === 'AB' ? 'แห้ง' : 'เย็น', 17, 600); cols.forEach(function (c, i) { s += T(bx + hw * (i + .5) - 2, y + 112, c, 14, 600, C.mut, 'middle'); });
+      GS.forEach(function (g, r) { var yy = y + 122 + r * 50; if (!j) s += dotG(x + 31, yy + 24, g) + T(x + 46, yy + 30, g[1], 17, 600); (M.heat.g[g[0]] || []).forEach(function (q, i) { var a = q[j * 2], n = q[j * 2 + 1], xx = bx + hw * i; if (!n) { s += R(xx, yy, hw - 4, 46, 7, C.flatB) + T(xx + hw / 2 - 2, yy + 29, '–', 16, 400, C.flat, 'middle'); return; } var v = Math.round(a / n * 100), z = hc(v); s += R(xx, yy, hw - 4, 46, 7, z[0]) + T(xx + hw / 2 - 2, yy + 21, v + '%', 16.5, 700, z[1], 'middle') + T(xx + hw / 2 - 2, yy + 38, a + '/' + n, 12.5, 400, z[1], 'middle'); }); }); });
+    var lx = x + 178; [['#1d57b8', '≥ 90%'], ['#c9dafa', '80–89%'], ['#fbd0cc', '60–79%'], ['#d92626', 'ต่ำกว่า 60%'], [C.flatB, 'ไม่มีเที่ยว']].forEach(function (k) { s += R(lx, y + 283, 16, 16, 4, k[0]) + T(lx + 22, y + 297, k[1], 14.5, 400, C.mut); lx += tw(k[1], 14.5) + 50; }); return s;
+  }
+  /* ปริมาณงาน */
+  function vol(M, x, y, w, h, no) {
+    var s = box(x, y, w, h, no, 'ปริมาณงานและค่าจ้าง', 'เปลี่ยนแปลงเทียบช่วงก่อน'), V = [['rv', 'รายได้ (บาท)', 1], ['co', 'ค่าจ้าง (บาท)', -1], ['b', 'ใบรายการ', 0], ['pt', 'จุดเข้ารับ', 0], ['bl', 'บิล', 1], ['px', 'กล่อง', 1]], vw = (w - 188) / V.length;
+    V.forEach(function (v, i) { s += T(x + 164 + vw * (i + .5), y + 80, v[1], 15.5, 600, C.mut, 'middle'); });
+    GS.forEach(function (g, j) { var yy = y + 94 + j * 70, c = M.g[g[0]].c, p = M.g[g[0]].p; s += L(x + 20, yy, x + w - 20, yy) + dotG(x + 31, yy + 35, g) + T(x + 46, yy + 41, g[1], 17.5, 600); V.forEach(function (v, i) { var xx = x + 164 + vw * (i + .5), z = ch(c[v[0]], p[v[0]]); s += T(xx, yy + 31, N(c[v[0]]), 18.5, 700, C.ink, 'middle') + T(xx, yy + 55, z == null ? '–' : cd(z), 15, 600, z == null || Math.abs(z) < .05 ? C.flat : co(z, v[2]), 'middle'); }); });
+    return s;
+  }
+  /* ประเภทงาน: Ontime กลุ่มทัน/ตก (AB) · % ค่าจ้าง อย่างเดียว/ในสาย */
+  function job(M, x, y, w, h, no) {
+    var s = box(x, y, w, h, no, 'แยกตามประเภทงาน', 'ปัญหามาจากงานแบบไหน'), sum = function (o) { return o ? [0, 1, 2].map(function (i) { return o.AB[i] + o.CC[i]; }) : [0, 0, 0]; };
+    s += T(x + 168, y + 80, 'Ontime AB ตามกลุ่ม Cut off', 16, 600) + T(x + 560, y + 80, '% ค่าจ้างต่อรายได้ ตามงาน (AB + CC)', 16, 600);
+    [['กลุ่มทัน', 248], ['กลุ่มตก', 418]].forEach(function (k) { s += T(x + k[1], y + 108, k[0], 14.5, 600, C.mut, 'middle'); }); [['เข้ารับอย่างเดียว', 560], ['เข้ารับในสาย', 870]].forEach(function (k) { s += T(x + k[1], y + 108, k[0], 14.5, 600, C.mut); s += T(x + k[1] + 274, y + 108, 'รายได้ · เทียบก่อน', 13, 400, C.mut, 'end'); });
+    GS.forEach(function (g, j) {
+      var yy = y + 120 + j * 66, c = M.g[g[0]].c, p = M.g[g[0]].p; s += L(x + 20, yy, x + w - 20, yy) + dotG(x + 31, yy + 33, g) + T(x + 46, yy + 39, g[1], 17.5, 600);
+      [['t', 248], ['l', 418]].forEach(function (k) { var a = c[k[0]], v = a ? rt(a[0], a[1]) : null, b = p[k[0]], d = df(v, b ? rt(b[0], b[1]) : null); s += T(x + k[1], yy + 29, P(v), 19, 700, v == null ? C.flat : oc(v), 'middle') + T(x + k[1], yy + 52, v == null ? 'ไม่มีเที่ยว' : a[0] + '/' + a[1] + (d == null ? '' : ' · ' + dt(d)), 13.5, d && v != null ? 600 : 400, v == null ? C.mut : co(d, 1), 'middle'); });
+      [['IN', 560], ['DI', 870]].forEach(function (k) { var a = sum(c[k[0]]), b = sum(p[k[0]]), v = rt(a[2], a[1]), d = df(v, rt(b[2], b[1])), z = ch(a[1], b[1]), big = z != null && z < -50 && b[1] > 100000; if (big) s += R(x + k[1] - 10, yy + 4, 290, 58, 8, C.badB); if (!a[0] && !b[0]) { s += T(x + k[1], yy + 39, 'ไม่มีงาน', 14.5, 400, C.flat); return; } s += T(x + k[1], yy + 29, P(v), 19, 700, v == null ? C.flat : v > M.kpi ? C.bad : C.good) + T(x + k[1], yy + 52, (d == null ? '' : dt(d) + ' · ') + N(a[0]) + ' ใบ', 13.5, 400, C.mut) + T(x + k[1] + 274, yy + 29, N(a[1]), 17, 700, big ? C.bad : C.ink, 'end') + T(x + k[1] + 274, yy + 52, z == null ? '' : cd(z) + ' จาก ' + N(b[1]), 13.5, 600, co(z, 1), 'end'); });
+    });
+    return s;
+  }
+  /* เที่ยวล่าช้า */
+  function lateRows(M) { return Math.max.apply(0, GS.map(function (g) { var q = (M.late[g[0]] || {}).cust || {}; return Math.min(5, (q.AB || []).length + (q.CC || []).length); }).concat(1)); }
+  function lateP(M, x, y, w, h, no, sn) {
+    var s = box(x, y, w, h, no, 'เที่ยวล่าช้า', 'สายเท่าไร และต้องคุยกับใคร'), Bc = ['#f7b5ae', '#ea6a60', '#b3140f', '#aab4c5'], Bl = ['ไม่เกิน 30 นาที', '31–60 นาที', 'เกิน 60 นาที'], A1 = [], un = 0, mx = 1;
+    GS.forEach(function (g) { ['AB', 'CC'].forEach(function (k) { var l = (M.late[g[0]] || {}).late || {}, a = []; Object.keys(l).forEach(function (q) { if (q.slice(0, 2) === k) a = a.concat(l[q]); }); un += a.filter(function (v) { return v == null; }).length; mx = Math.max(mx, a.length); A1.push({ g: g, k: k, a: a }); }); }); if (un) Bl.push('ไม่มีเวลากลับ');
+    var lx = x + 560; Bl.forEach(function (b, i) { s += R(lx, y + 59, 16, 16, 4, Bc[i]) + T(lx + 22, y + 72, b, 14.5, 400, C.mut); lx += tw(b, 14.5) + 48; }); s += T(x + 24, y + 74, 'จำนวนเที่ยว Delay ตามนาทีที่สาย', 16.5, 600);
+    A1.forEach(function (r, i) { var yy = y + 88 + i * 34 + Math.floor(i / 2) * 6, b = [0, 0, 0, 0], xx = x + 220, kn = r.a.filter(function (v) { return v != null; }), tot = M.g[r.g[0]].c['o' + r.k][1]; if (r.k === 'AB') s += dotG(x + 31, yy + 32, r.g) + T(x + 46, yy + 38, r.g[1], 17, 600); s += tag(x + 168, yy + 21, r.k); r.a.forEach(function (v) { b[v == null ? 3 : v <= 30 ? 0 : v <= 60 ? 1 : 2]++; }); b.forEach(function (q, j) { if (!q) return; var bw = q * 560 / mx; s += R(xx, yy + 3, Math.max(2, bw - 1.5), 25, 3, Bc[j]) + (bw > tw(q, 14.5, 700) + 5 ? T(xx + bw / 2 - 1, yy + 21, q, 14.5, 700, j && j < 3 ? '#fff' : C.ink, 'middle') : ''); xx += bw; });
+      s += T(xx + (r.a.length ? 8 : 0), yy + 21, r.a.length ? r.a.length + ' จาก ' + tot + ' เที่ยว' + (kn.length ? ' · เฉลี่ย ' + Math.round(kn.reduce(function (p, v) { return p + v; }, 0) / kn.length) + ' นาที' : '') : tot ? 'ไม่มี Delay (' + tot + ' เที่ยว)' : 'ไม่มีเที่ยว', 15, 400, C.mut); });
+    var y5 = y + 330, cw = (w - 48 - 32) / 3; s += L(x + 20, y5 - 10, x + w - 20, y5 - 10);
+    GS.forEach(function (g, i) { var xx = x + 24 + i * (cw + 16), q = (M.late[g[0]] || {}).cust || {}, l = (q.AB || []).map(function (r) { return ['AB'].concat(r); }).concat((q.CC || []).map(function (r) { return ['CC'].concat(r); })).sort(function (a, b) { return b[2] - a[2]; }).slice(0, 5); s += dotG(xx + 7, y5 + 15, g) + T(xx + 22, y5 + 21, 'ลูกค้าในเที่ยว Delay', 16, 600) + T(xx + cw, y5 + 21, 'เที่ยว', 13.5, 600, C.mut, 'end'); if (!l.length) s += T(xx, y5 + 54, 'ไม่มีรายการ', 14.5, 400, C.flat); l.forEach(function (r, n) { var yy = y5 + 30 + n * 34, dn = sn(r[3]); s += tag(xx, yy + 23, r[0]) + T(xx + 46, yy + 23, fit(r[1], 14, 400, cw - 46 - 34 - tw(dn, 12.5) - 8), 14, 400) + T(xx + cw - 26, yy + 23, dn, 12.5, 400, C.mut, 'end') + T(xx + cw, yy + 23, r[2], 16, 700, C.bad, 'end'); }); });
+    var dd = GS.map(function (g) { var q = (M.late[g[0]] || {}).d2d || {}, n = (q.AB || 0) + (q.CC || 0); return n ? g[1] + ' ' + n + ' เที่ยว' : ''; }).filter(Boolean); if (dd.length) s += T(x + 24, y + h - 16, 'งาน D2D ในเที่ยวล่าช้า: ' + dd.join(' · ') + ' (รวมลูกค้าหลายราย จึงไม่นำมาจัดอันดับ)', 14, 400, C.mut); return s;
   }
   /* ประสิทธิภาพต่อคันต่อวัน */
   var EF = [['rd', 'รายได้/คัน/วัน (บาท)', 1, 0], ['cv', 'ค่าจ้าง/คัน/วัน (บาท)', -1, 0], ['bd', 'บิล/คัน/วัน', 1, 1], ['pb', 'จุดเข้ารับ/ใบรายการ', 0, 2], ['cb', 'ค่าจ้าง/บิล (บาท)', -1, 2]];
@@ -126,6 +175,8 @@
       chart(m + 24, 560, '% ค่าจ้างต่อรายได้', 'c', M.kpi); chart(m + 604, 560, 'Ontime %', 'o'); var lx = m + 210; GS.forEach(function (g) { S += dotG(lx, y + 331, g) + T(lx + 14, y + 336, g[1], 14.5, 400, C.mut); lx += tw(g[1], 14.5) + 48; }); y += 366;
     }
     if (opt.gdc !== false) { var hd = 110 + M.dcs.length * 66; S += dcT(M, m, y, IW, hd, ++no); y += hd + 16; }
+    if (opt.gheat !== false) { S += heat(M, m, y, IW, 316, ++no, H.heat); y += 332; }
+    if (opt.gvol !== false) { S += vol(M, m, y, IW, 312, ++no); y += 328; }
     if (opt.geff !== false) { S += eff(M, m, y, IW, 330, ++no); y += 346; }
     var tables = function (ti, key, unit, q) {
       var h = 62; GS.forEach(function (g) { h += 50 + Math.max(1, M.g[g[0]].c[key][2].length) * 34; }); S += box(m, y, IW, h, ++no, ti, q); var yt = y + 82;
@@ -133,8 +184,10 @@
         if (!o[2].length) S += T(m + 24, yt + 33, o[0] ? 'ไม่มีรายการที่เกิน KPI' : 'ไม่มีงาน', 15, 400, o[0] ? C.good : C.flat);
         o[2].forEach(function (r, i) { var yy = yt + 10 + i * 34, p = r[4] ? r[5] / r[4] * 100 : null; S += L(m + 20, yy, m + IW - 20, yy) + tag(m + 24, yy + 24, r[2]) + T(m + 72, yy + 24, fit(r[0], 15.5, 600, 545), 15.5, 600) + T(m + 685, yy + 24, sn(r[1]), 14.5, 400, C.mut, 'end') + T(m + 740, yy + 24, N(r[3]), 15.5, 400, C.ink, 'end') + T(m + 850, yy + 24, N(r[4]), 15.5, 400, C.ink, 'end') + T(m + 950, yy + 24, N(r[5]), 15.5, 400, C.ink, 'end') + T(m + 1050, yy + 24, p == null ? 'ไม่มีรายได้' : P(p), p == null ? 13 : 15.5, 700, p == null || p > 2 * M.kpi ? C.bad : C.ink, 'end') + T(m + 1144, yy + 24, N(r[6]), 16, 700, C.bad, 'end'); }); yt += 50 + Math.max(1, o[2].length) * 34; }); y += h + 16;
     };
+    if (opt.gjob !== false) { S += job(M, m, y, IW, 328, ++no); y += 344; }
+    if (opt.glate !== false) { var hl = 330 + 30 + lateRows(M) * 34 + 44; S += lateP(M, m, y, IW, hl, ++no, sn); y += hl + 16; }
     if (opt.groute !== false) tables('เส้นทางที่เกิน KPI มากสุด', 'R', 'เส้นทาง', 'ต้องปรับเส้นทางไหน'); if (opt.gcar !== false) tables('ทะเบียนที่เกิน KPI มากสุด', 'V', 'คัน', 'ต้องคุยกับรถคันไหน');
-    S += T(m + 4, y + 16, 'หมายเหตุ: ' + note(M), 14, 400, C.mut) + T(m + 4, y + 38, '% ค่าจ้าง = ค่าจ้าง ÷ รายได้ · Ontime AB = ลูกค้าในแผน, CC = รถ CC ทุกลูกค้า · ข้อมูลถึง ' + H.end + (opt.gcar !== false ? ' · มีทะเบียนรถ ใช้ภายในเท่านั้น' : ''), 14, 400, C.mut); y += 60;
+    S += T(m + 4, y + 16, 'หมายเหตุ: ' + note(M), 14, 400, C.mut) + T(m + 4, y + 38, '% ค่าจ้าง = ค่าจ้าง ÷ รายได้ · Ontime AB = ลูกค้าในแผน, CC = รถ CC ทุกลูกค้า · ข้อมูลถึง ' + H.end + (opt.gcar !== false || opt.glate !== false ? ' · มีชื่อลูกค้าหรือทะเบียนรถ ใช้ภายในเท่านั้น' : ''), 14, 400, C.mut); y += 60;
     return open(W, y) + DEFS(A) + R(0, 0, W, y, 0, '#f3f5fa') + S + '</svg>';
   }
   window.HUB_PICKGROUP = { model: model, find: find, line: line, svg169: svg169, svgLong: svgLong };

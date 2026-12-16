@@ -215,7 +215,7 @@
   }
 
   /* ---------- หน้าจอ ---------- */
-  var U = Object.assign({ mode: 'W', base: 'w', fmt: '169', page: 'all' }, ls()), CUR = null, SEQ = 0; U.txt = U.txt || {}; U.sec = Object.assign({ job: true, late: true, route: true, gtrend: true, gdc: true, geff: true, groute: true, gcar: true }, U.sec);
+  var U = Object.assign({ mode: 'W', base: 'w', fmt: '169', page: 'all' }, ls()), CUR = null, SEQ = 0; U.txt = U.txt || {}; U.sec = Object.assign({ job: true, late: true, route: true, gtrend: true, gdc: true, gheat: true, gvol: true, geff: true, gjob: true, glate: true, groute: true, gcar: true }, U.sec);
   function X() { return window.HUB_REPORT._x; }
   function save() { ls({ mode: U.mode, base: U.base, fmt: U.fmt, page: U.page, sec: U.sec, txt: U.txt }); }
   function say(t, bad) { var e = $('pcMsg'); if (e) { e.textContent = t; e.classList.toggle('bad', !!bad); } }
@@ -226,7 +226,7 @@
       '<label class="rep-date"><button type="button" class="act" data-mv="-1" aria-label="ช่วงก่อน">‹</button><input type="date" id="pcDate" aria-label="เลือกวันที่"><button type="button" class="act" data-mv="1" aria-label="ช่วงถัดไป">›</button></label>' +
       '<div class="seg" id="pcBase"><button type="button" data-b="w">เทียบวันเดียวกันสัปดาห์ก่อน</button><button type="button" data-b="d">เทียบวันทำการก่อน</button></div><span style="flex:1"></span><button type="button" class="btn sec" id="pcFresh">ดึงข้อมูลใหม่</button></div>' +
       '<div class="rep-row"><div class="seg rep-mode" id="pcPage"><button type="button" data-g="all">หน้าสรุปรวม</button><button type="button" data-g="group">หน้าแยกกลุ่มรถ</button></div><div class="seg rep-mode" id="pcFmt"><button type="button" data-f="169">ภาพ 16:9</button><button type="button" data-f="long">แบบยาว (ละเอียด)</button></div><span id="pcSec" class="pc-sec"><b>แสดงหัวข้อ</b>' +
-      [['job', '4 แยกตามประเภทงาน'], ['late', '5 เที่ยวล่าช้า + ลูกค้า'], ['route', '6 รถบริษัท/รถร่วม เส้นทาง ทะเบียน'], ['gtrend', 'แนวโน้ม'], ['gdc', 'ราย DC'], ['geff', 'ประสิทธิภาพการใช้รถ'], ['groute', 'เส้นทาง'], ['gcar', 'ทะเบียน']].map(function (x) { return '<label data-pg="' + (x[0][0] === 'g' ? 'group' : 'all') + '"><input type="checkbox" data-s="' + x[0] + '"' + (U.sec[x[0]] ? ' checked' : '') + '>' + x[1] + '</label>'; }).join('') + '</span></div>' +
+      [['job', '4 แยกตามประเภทงาน'], ['late', '5 เที่ยวล่าช้า + ลูกค้า'], ['route', '6 รถบริษัท/รถร่วม เส้นทาง ทะเบียน'], ['gtrend', 'แนวโน้ม'], ['gdc', 'ราย DC'], ['gheat', 'Ontime รายช่วง'], ['gvol', 'ปริมาณงาน'], ['geff', 'ประสิทธิภาพ'], ['gjob', 'ประเภทงาน'], ['glate', 'เที่ยวล่าช้า + ลูกค้า'], ['groute', 'เส้นทาง'], ['gcar', 'ทะเบียน']].map(function (x) { return '<label data-pg="' + (x[0][0] === 'g' ? 'group' : 'all') + '"><input type="checkbox" data-s="' + x[0] + '"' + (U.sec[x[0]] ? ' checked' : '') + '>' + x[1] + '</label>'; }).join('') + '</span></div>' +
       '<div class="rep-msg" id="pcMsg" role="status"></div><div class="pc-find" id="pcFind" hidden></div><div class="pc-prev" id="pcPrev"></div>' +
       '<div id="pcOut" hidden><label class="pc-l pc-iss" for="pcIss">ประเด็น (ระบบร่างให้ แก้ได้ · ใช้ทั้งในภาพและข้อความ LINE)</label><textarea id="pcIss" class="pc-ta pc-iss" rows="2" maxlength="420"></textarea>' +
       '<div class="rep-row"><button type="button" class="btn pri" id="pcPng">บันทึกภาพ PNG</button><button type="button" class="btn sec" id="pcCopy">คัดลอกข้อความ LINE</button><button type="button" class="btn sec pc-iss" id="pcAuto">ใช้ประเด็นที่ระบบร่าง</button></div>' +
@@ -276,18 +276,23 @@
     var ps = [p], n = p.mode === 'D' ? 10 : 6; while (ps.length < n) { var f = ps[0]; ps.unshift(p.mode === 'D' ? prevOf(f, 'd') : p.mode === 'W' ? { mode: 'W', a: addD(f.a, -7), b: addD(monday(f.a), -2), full: true } : prevOf({ mode: 'M', a: f.a, b: f.b, full: true })); }
     return ps;
   }
+  function split(p) {   /* ช่วงย่อยของตารางสี: วัน → 6 วันทำการล่าสุด · สัปดาห์ → รายวัน · เดือน → รายสัปดาห์ */
+    var hs = [], d; if (p.mode === 'D') hs = back(p).slice(-6); else if (p.mode === 'W') for (d = p.a; d <= p.b; d = addD(d, 1)) hs.push({ a: d, b: d }); else for (d = p.a; d <= p.b; d = addD(monday(d), 7)) { var e = addD(monday(d), 6); hs.push({ a: d, b: e < p.b ? e : p.b }); }
+    return hs;
+  }
+  function colsOf(p, hs) { return hs.map(function (x) { return x.a === x.b && p.mode !== 'M' ? TD[dow(x.a)] + ' ' + pd(x.a).getDate() : pd(x.a).getDate() + (x.a === x.b ? '' : '–' + pd(x.b).getDate()); }); }
   function tl(x) { var d = pd(x.a); return x.mode === 'M' ? TM[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2) : dTh(x.a); }
   function groups(wp, wi, M) {
-    var P = AD.pickup, I = AD.inbound, ty = P.typeOf(wp), f = function (x) { return { l: tl(x), i: I.groups(wi, x.a, x.b, ty), o: P.groups(wp, x.a, x.b) }; }, c = f(M.p), q = f(M.q);
-    return window.HUB_PICKGROUP.model({ i: [c.i, q.i], o: [c.o, q.o], dcs: M.dcs, kpi: M.kpi, trend: back(M.p).map(function (x) { return x === M.p ? c : f(x); }) });
+    var P = AD.pickup, I = AD.inbound, ty = P.typeOf(wp), f = function (x) { return { l: tl(x), i: I.groups(wi, x.a, x.b, ty), o: P.groups(wp, x.a, x.b) }; }, c = f(M.p), q = f(M.q), hs = split(M.p), hp = hs.map(function (x) { return P.groups(wp, x.a, x.b); }), H = { cols: colsOf(M.p, hs), g: {} }, lt = {};
+    ['C', 'P', 'X'].forEach(function (k) { H.g[k] = hp.map(function (x) { return x && x[k] ? x[k].AB.slice(0, 2).concat(x[k].CC.slice(0, 2)) : [0, 0, 0, 0]; }); lt[k] = P.deep(wp, M.p.a, M.p.b, k); });
+    return window.HUB_PICKGROUP.model({ i: [c.i, q.i], o: [c.o, q.o], heat: H, late: lt, dcs: M.dcs, kpi: M.kpi, trend: back(M.p).map(function (x) { return x === M.p ? c : f(x); }) });
   }
   function deep(wp, wi, p, q) {
     var P = AD.pickup, I = AD.inbound, ty = P.typeOf(wp), D = P.deep(wp, p.a, p.b), D0 = P.deep(wp, q.a, q.b), J = I.deep(wi, p.a, p.b, ty), J0 = I.deep(wi, q.a, q.b, ty);
     var ps = back(p);
     var tr = ps.map(function (x) { var a = P.pack(wp, x.a, x.b), c = I.pack(wi, x.a, x.b), z = function (g) { return c && c.t[g].trips ? c.t[g].pct : null; }, d = pd(x.a); return { l: p.mode === 'M' ? TM[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2) : dTh(x.a), oAB: a ? pct(a.AB.t) : null, oCC: a ? pct(a.CC.t) : null, cAB: z('AB'), cCC: z('CC') }; });
     while (tr.length > 1 && tr[0].oAB == null && tr[0].oCC == null && tr[0].cAB == null && tr[0].cCC == null) tr.shift();
-    var hs = [], d; if (p.mode === 'D') hs = ps.slice(-6); else if (p.mode === 'W') for (d = p.a; d <= p.b; d = addD(d, 1)) hs.push({ a: d, b: d }); else for (d = p.a; d <= p.b; d = addD(monday(d), 7)) { var e = addD(monday(d), 6); hs.push({ a: d, b: e < p.b ? e : p.b }); }
-    var H = { cols: hs.map(function (x) { return x.a === x.b && p.mode !== 'M' ? TD[dow(x.a)] + ' ' + pd(x.a).getDate() : pd(x.a).getDate() + (x.a === x.b ? '' : '–' + pd(x.b).getDate()); }), dc: {} }, hp = hs.map(function (x) { return P.pack(wp, x.a, x.b); });
+    var hs = split(p), H = { cols: colsOf(p, hs), dc: {} }, hp = hs.map(function (x) { return P.pack(wp, x.a, x.b); });
     CUR.M.dcs.forEach(function (c) { H.dc[c.c] = hp.map(function (x) { var a = x && x.AB.dc[c.c], b = x && x.CC.dc[c.c]; return [a ? a[0] : 0, a ? a[1] : 0, b ? b[0] : 0, b ? b[1] : 0]; }); });
     var E = { n: 0, over: 0, top: [] };
     return { trend: tr, heat: H, job: [J && J.job, J0 && J0.job], type: [J && J.type, J0 && J0.type], xb: J ? J.xb : 0, route: J ? J.route : E, car: J ? J.car : { C: E, P: E }, grp: [D, D0], late: D };
