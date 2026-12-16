@@ -164,16 +164,25 @@
   function setTheme(t) { TH = THEMES[t] ? t : 'neon'; var o = THEMES[TH]; CY = o.CY; PANEL = o.PANEL; GREEN = o.GREEN; RED = o.RED; YEL = o.YEL; MUT = o.MUT; SOFT = o.SOFT; GREY = o.GREY; INK = o.INK; TRK = o.TRK; SOFT2 = o.SOFT2; BGC = o.BGC; PSTROKE = o.PSTROKE; PSOP = o.PSOP; PERBG = o.PERBG; PERSTROKE = o.PERSTROKE; TITLEC = o.TITLEC; BRAND = o.BRAND; BAR0 = o.BAR0; BAR1 = o.BAR1; TRK10 = o.TRK10; }
   setTheme('neon');
   var ASSET = null;
-  function dataUrl(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(url); return r.blob(); }).then(function (b) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsDataURL(b); }); }); }
+  /* v39: ลองใหม่ได้ 3 ครั้งต่อไฟล์ (ข้ามแคชตั้งแต่ครั้งที่ 2) เพราะ GitHub Pages ตอบไม่สำเร็จเป็นบางครั้ง */
+  function dataUrl(url, n) {
+    n = n || 0;
+    return fetch(url, n ? { cache: 'reload' } : {}).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (b) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b); }); })
+      .catch(function (e) { if (n >= 3) { console.warn('[export]', url, e); throw new Error('โหลดไฟล์ประกอบภาพไม่สำเร็จ · ตรวจอินเทอร์เน็ตแล้วกดอีกครั้ง'); } return new Promise(function (res) { setTimeout(res, 400 * (n + 1)); }).then(function () { return dataUrl(url, n + 1); }); });
+  }
   function assets() {
     if (ASSET) return ASSET;
     var F = ['thai-400', 'latin-400', 'thai-600', 'latin-600', 'thai-700', 'latin-700', 'thai-800', 'latin-800'];
-    var B = window.HUB_ASSET_BASE || '';
-    ASSET = Promise.all([dataUrl(B + 'logo.png'), dataUrl(B + 'report-bg.jpg')].concat(F.map(function (f) { return dataUrl(B + 'fonts/prompt-' + f + '.woff2'); }))).then(function (r) {
-      var css = F.map(function (f, i) { return '@font-face{font-family:Prompt;font-weight:' + f.split('-')[1] + ';src:url(' + r[i + 2] + ')}'; }).join('');
+    var B = window.HUB_ASSET_BASE || '', miss = 0;
+    var P = ASSET = Promise.all([dataUrl(B + 'logo.png'), dataUrl(B + 'report-bg.jpg')].concat(F.map(function (f) { return dataUrl(B + 'fonts/prompt-' + f + '.woff2').catch(function () { miss++; return ''; }); }))).then(function (r) {
+      var css = F.map(function (f, i) { return !r[i + 2] ? '' : '@font-face{font-family:Prompt;font-weight:' + f.split('-')[1] + ';src:url(' + r[i + 2] + ')}'; }).join('');
+      if (miss >= F.length) throw new Error('โหลดฟอนต์ไม่สำเร็จ · ตรวจอินเทอร์เน็ตแล้วกดอีกครั้ง');
+      if (miss && ASSET === P) ASSET = null;   /* ขาดบางน้ำหนัก: ใช้ได้รอบนี้ แต่รอบหน้าโหลดใหม่ให้ครบ */
       return { logo: r[0], bg: r[1], css: css };
     });
-    return ASSET;
+    P.catch(function () { if (ASSET === P) ASSET = null; });   /* ไม่จำความล้มเหลว กดใหม่แล้วโหลดใหม่ */
+    return P;
   }
   function T(x, y, s, size, w, fill, anchor, extra) { return '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (w || 400) + '" fill="' + (fill || INK) + '" text-anchor="' + (anchor || 'start') + '" ' + (extra || '') + '>' + esc(s) + '</text>'; }
   /* shrink a label to fit width (approx. glyph width 0.56em for Thai/Latin mix) */
