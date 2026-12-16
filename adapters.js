@@ -134,6 +134,21 @@
       var dc = Object.keys(by).map(function (k) { var p = pick(NX.C.aggregate(by[k].r)); return [by[k].n, p[0], p[1]]; });
       return { v: t[0], cnt: t[1], region: [], dc: dc };
     },
+    /* v38 · แบบยาว: แยกงาน (อย่างเดียว/ในสาย) · รถบริษัท/รถร่วม · เส้นทางและทะเบียนที่ค่าจ้างเกิน KPI มากสุด · แต่ละชุด = [ใบ, รายได้, ค่าจ้าง] */
+    deep: function (w, a, b, typeOf) {
+      var NX = w.NX, B1 = pd(b), K = NX.C.SETTINGS.kpi / 100; B1.setHours(23, 59, 59);
+      var rows = NX.between(pd(a), B1, { dc: 'all', group: 'all', trip: 'all', work: 'all', route: '', plate: '' }); if (!rows.length) return null;
+      var Z = function () { return { AB: [0, 0, 0], CC: [0, 0, 0] }; }, job = { IN: Z(), DI: Z() }, ty = { C: Z(), P: Z(), U: Z() }, xb = 0, R = {}, V = {};
+      var ad = function (o, r) { o[0]++; o[1] += r.rv; o[2] += r.effCost; }, put = function (m, k, r, c) { var o = m[k] = m[k] || { s: [0, 0, 0], d: {}, g: {}, c: {} }; ad(o.s, r); o.d[r.dc] = 1; o.g[r.g] = 1; o.c[c] = (o.c[c] || 0) + 1; return o; };
+      rows.forEach(function (r) {
+        var t = typeOf(r.i, r.pl), c = t === 'C' ? 'C' : t ? 'P' : 'U'; if (t === 'X') xb++;
+        ad(job[r.ty === 'DI' ? 'DI' : 'IN'][r.g], r); ad(ty[c][r.g], r);
+        put(R, r.dc + '|' + (r.rc || r.rd || 'ไม่ระบุ'), r, c).n = [r.rc, r.rd].filter(Boolean).join(' ').replace(/\s+/g, ' ') || 'ไม่ระบุ'; put(V, c + '|' + r.pl, r, c).n = r.pl;
+      });
+      var list = function (m) { return Object.keys(m).map(function (k) { var o = m[k], s = o.s; return { k: k, n: o.n, dc: Object.keys(o.d).join('/'), g: Object.keys(o.g).sort().join('/'), b: s[0], rv: s[1], co: s[2], ex: s[2] - s[1] * K, c: o.c.C && (o.c.P || o.c.U) ? 'M' : o.c.C ? 'C' : o.c.P ? 'P' : 'U' }; }).sort(function (p, q) { return q.ex - p.ex; }); };
+      var pack = function (L) { var ov = L.filter(function (x) { return x.ex > 0; }); return { n: L.length, over: ov.length, top: ov.slice(0, 5) }; }, cars = list(V);
+      return { job: job, type: ty, xb: xb, route: pack(list(R)), car: { C: pack(cars.filter(function (x) { return x.k[0] === 'C'; })), P: pack(cars.filter(function (x) { return x.k[0] === 'P'; })) } };
+    },
     /* v38 · ใช้ในสรุปรถเข้ารับ + ต้นทุน (pickcost.js): ผลรวม AB/CC ทั้งหมดและราย DC จาก NX.C.aggregate เดิม · ไม่ขึ้นกับตัวกรองบนหน้า */
     kpi: function (w) { return w.NX.C.SETTINGS.kpi; },
     pack: function (w, a, b) {
@@ -196,6 +211,36 @@
         return { v: kp[0], n: [kp[1], kp[2]], note: note, region: [], dc: Object.keys(by).map(function (nm) { var x = pick(by[nm]); return [nm, x[0], x[2]]; }).filter(function (r) { return r[1] != null; }) };
       };
       return isNew ? P.withPlanMode('new', run) : run();
+    },
+    /* v38 · แบบยาว: กลุ่มทัน/ตก, เที่ยวล่าช้า (นาทีที่สาย · ลูกค้า) และประเภทรถจากใบรายการ
+       นาทีที่สาย AB = เวลาเข้าคลัง − เวลาตัดของกลุ่ม (ไม่เกิน 22:00 น. ตามกติกาหน้า Pickup) · CC = delayMinutes เดิม · ไม่มีเวลากลับ = null */
+    deep: function (w, a, b) {
+      var P = w.__pickupA;
+      return P.withPlanMode('new', function () {
+        var inR = function (t) { return t.dateKey && t.dateKey >= a && t.dateKey <= b; }, S = P.planStats(P.state.trips.filter(inR)), K = P.ccStats(P.tripsNoExempt().filter(function (t) { return t.dominantProduct === 'เย็น' && inR(t); }));
+        var late = {}, cu = { AB: {}, CC: {} }, g2 = function (x) { return [x.t.on, x.t.n]; };
+        var add = function (g, x, m, names) {
+          var k = g + x.t.dcCode, seen = {}; (late[k] = late[k] || []).push(m == null ? null : Math.round(m));
+          names.forEach(function (n) { n = String(n || '').trim() || 'D2D'; if (seen[n]) return; seen[n] = 1; var o = cu[g][n] = cu[g][n] || { n: 0, d: {} }; o.n++; o.d[x.t.dcCode] = 1; });
+        };
+        S.trips.forEach(function (x) {
+          if (x.st !== 'de') return; var t = x.t, r = t.arriveDC, m = !r || t.arriveSynthetic ? null : r.dateKey === t.dateKey ? r.timeOfDayMin - x.cut : 9999;
+          if (m != null) m = Math.max(0, Math.min(m, 1320 - x.cut)); add('AB', x, m, x.cus.filter(function (c) { return c.st === 'de'; }).map(function (c) { return c.name; }));
+        });
+        K.trips.forEach(function (x) { if (x.st === 'de') add('CC', x, x.t.delayMinutes, x.cus.map(function (c) { return c.name; })); });
+        var top = function (g) { return Object.keys(cu[g]).map(function (n) { return [n, cu[g][n].n, Object.keys(cu[g][n].d).join('/')]; }).sort(function (p, q) { return q[1] - p[1]; }); };
+        var all = { AB: top('AB'), CC: top('CC') }, d2d = {}; ['AB', 'CC'].forEach(function (g) { d2d[g] = all[g].filter(function (r) { return r[0] === 'D2D'; }).reduce(function (s, r) { return s + r[1]; }, 0); all[g] = all[g].filter(function (r) { return r[0] !== 'D2D'; }).slice(0, 5); });
+        return { t: g2(S.t), l: g2(S.l), late: late, cust: all, d2d: d2d };
+      });
+    },
+    /* ประเภทรถของใบรายการ: C = รถบริษัท · X = รถเสริม · P = รถร่วม/รถโครงการ · จับคู่ด้วยเลขใบรายการก่อน ไม่เจอจึงใช้ทะเบียน (ใบล่าสุดของคันนั้น) */
+    typeOf: function (w) {
+      var S = w.__pickupA.state, L = S.allLineItems || S.lineItems, M = w.__hubType;
+      if (!M || M.src !== L) {
+        M = w.__hubType = { src: L, e: {}, p: {} }; var pk = function (s) { return String(s || '').replace(/\s/g, ''); }; M.pk = pk;
+        L.forEach(function (l) { var v = String(l.vehicleType || ''); if (!v) return; var c = /รถบริษัท/.test(v) ? 'C' : /รถเสริม/.test(v) ? 'X' : 'P'; if (l.e) M.e[String(l.e).trim()] = c; if (l.plate) M.p[pk(l.plate)] = c; });
+      }
+      return function (inv, plate) { return M.e[String(inv).trim()] || M.p[M.pk(plate)] || ''; };
     },
     /* v38 · ใช้ในสรุปรถเข้ารับ + ต้นทุน (pickcost.js) · AB = หน้า AB แห้ง (planStats) · CC = หน้า CC เย็น (ccStats ของ share.js)
        ค่าแต่ละช่อง = [ตรงเวลา, เที่ยวทั้งหมด, Delay, กำลังเข้าคลัง] */

@@ -215,9 +215,9 @@
   }
 
   /* ---------- หน้าจอ ---------- */
-  var U = Object.assign({ mode: 'W', base: 'w' }, ls()), CUR = null, SEQ = 0; U.txt = U.txt || {};
+  var U = Object.assign({ mode: 'W', base: 'w', fmt: '169' }, ls()), CUR = null, SEQ = 0; U.txt = U.txt || {}; U.sec = Object.assign({ job: true, late: true, route: true }, U.sec);
   function X() { return window.HUB_REPORT._x; }
-  function save() { ls({ mode: U.mode, base: U.base, txt: U.txt }); }
+  function save() { ls({ mode: U.mode, base: U.base, fmt: U.fmt, sec: U.sec, txt: U.txt }); }
   function say(t, bad) { var e = $('pcMsg'); if (e) { e.textContent = t; e.classList.toggle('bad', !!bad); } }
   function key() { return tag(CUR.M.p) + (CUR.M.p.mode === 'D' ? U.base : ''); }
   function gaps(p, days, nm) { var o = []; for (var d = p.a; d <= p.b; d = addD(d, 1)) if (dow(d) !== 0 && days.indexOf(d) < 0) o.push(dTh(d)); return o.length ? nm + ' ไม่มีข้อมูลวันที่ ' + o.join(', ') : ''; }
@@ -225,29 +225,35 @@
     host.innerHTML = '<div class="rep-row"><div class="seg rep-mode" id="pcMode"><button type="button" data-m="D">รายวัน</button><button type="button" data-m="W">รายสัปดาห์</button><button type="button" data-m="M">รายเดือน</button></div>' +
       '<label class="rep-date"><button type="button" class="act" data-mv="-1" aria-label="ช่วงก่อน">‹</button><input type="date" id="pcDate" aria-label="เลือกวันที่"><button type="button" class="act" data-mv="1" aria-label="ช่วงถัดไป">›</button></label>' +
       '<div class="seg" id="pcBase"><button type="button" data-b="w">เทียบวันเดียวกันสัปดาห์ก่อน</button><button type="button" data-b="d">เทียบวันทำการก่อน</button></div><span style="flex:1"></span><button type="button" class="btn sec" id="pcFresh">ดึงข้อมูลใหม่</button></div>' +
-      '<div class="rep-msg" id="pcMsg" role="status"></div><div class="pc-prev" id="pcPrev"></div>' +
+      '<div class="rep-row"><div class="seg rep-mode" id="pcFmt"><button type="button" data-f="169">ภาพ 16:9</button><button type="button" data-f="long">แบบยาว (ละเอียด)</button></div><span id="pcSec" class="pc-sec"><b>แสดงหัวข้อ</b>' +
+      [['job', '4 แยกตามประเภทงาน'], ['late', '5 เที่ยวล่าช้า + ลูกค้า'], ['route', '6 รถบริษัท/รถร่วม เส้นทาง ทะเบียน']].map(function (x) { return '<label><input type="checkbox" data-s="' + x[0] + '"' + (U.sec[x[0]] ? ' checked' : '') + '>' + x[1] + '</label>'; }).join('') + '</span></div>' +
+      '<div class="rep-msg" id="pcMsg" role="status"></div><div class="pc-find" id="pcFind" hidden></div><div class="pc-prev" id="pcPrev"></div>' +
       '<div id="pcOut" hidden><label class="pc-l" for="pcIss">ประเด็น (ระบบร่างให้ แก้ได้ · ใช้ทั้งในภาพและข้อความ LINE)</label><textarea id="pcIss" class="pc-ta" rows="2" maxlength="420"></textarea>' +
-      '<div class="rep-row"><button type="button" class="btn pri" id="pcPng">บันทึกภาพ PNG 16:9</button><button type="button" class="btn sec" id="pcCopy">คัดลอกข้อความ LINE</button><button type="button" class="btn sec" id="pcAuto">ใช้ประเด็นที่ระบบร่าง</button></div>' +
+      '<div class="rep-row"><button type="button" class="btn pri" id="pcPng">บันทึกภาพ PNG</button><button type="button" class="btn sec" id="pcCopy">คัดลอกข้อความ LINE</button><button type="button" class="btn sec" id="pcAuto">ใช้ประเด็นที่ระบบร่าง</button></div>' +
       '<textarea id="pcLine" class="pc-ta" rows="14" readonly aria-label="ข้อความ LINE"></textarea></div>';
     [].forEach.call(host.querySelectorAll('[data-m]'), function (b) { b.onclick = function () { U.mode = b.dataset.m; U.ref = null; save(); load(); }; });
     [].forEach.call(host.querySelectorAll('[data-b]'), function (b) { b.onclick = function () { U.base = b.dataset.b; save(); load(); }; });
     [].forEach.call(host.querySelectorAll('[data-mv]'), function (b) { b.onclick = function (e) { e.preventDefault(); if (!U.ref) return; var n = +b.dataset.mv, r = U.ref; if (U.mode === 'D') { r = n < 0 ? prevWork(r) : addD(r, 1); if (dow(r) === 0) r = addD(r, 1); } else if (U.mode === 'W') r = addD(monday(r), 7 * n); else { var d = pd(r); r = iso(new Date(d.getFullYear(), d.getMonth() + n, 1)); } U.ref = r; load(); }; });
+    [].forEach.call(host.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { U.fmt = b.dataset.f; save(); fmtUI(); draw(); }; });
+    [].forEach.call(host.querySelectorAll('[data-s]'), function (b) { b.onchange = function () { U.sec[b.dataset.s] = b.checked; save(); draw(); }; });
     $('pcDate').onchange = function () { if (/^\d{4}-\d\d-\d\d$/.test(this.value)) { U.ref = this.value; load(); } };
     $('pcFresh').onclick = function () { ['pickup', 'inbound'].forEach(function (s) { window.HUB_FRAMES.drop(s); }); load(); };
     var tm; $('pcIss').oninput = function () { if (!CUR) return; U.txt[key()] = this.value.replace(/\s*\n\s*/g, ' '); var ks = Object.keys(U.txt); if (ks.length > 40) delete U.txt[ks[0]]; save(); clearTimeout(tm); tm = setTimeout(draw, 350); };
     $('pcAuto').onclick = function () { if (!CUR) return; delete U.txt[key()]; save(); $('pcIss').value = issues(CUR.M); draw(); };
-    $('pcPng').onclick = function () { var b = this; if (!CUR) return; b.disabled = true; var M = CUR.M; X().assets().then(function (A) { return X().svgToPng(svg(A, M, txt()), 2); }).then(function (bl) { X().saveBlob(bl, 'NIMEX_Pickup-Cost_' + tag(M.p) + '_16x9.png'); say('บันทึกภาพแล้ว'); }).catch(function (e) { say(e.message || 'สร้างภาพไม่สำเร็จ', true); }).then(function () { b.disabled = false; }); };
+    $('pcPng').onclick = function () { var b = this; if (!CUR) return; b.disabled = true; var M = CUR.M; X().assets().then(function (A) { return X().svgToPng(image(A, M, txt()), 2); }).then(function (bl) { X().saveBlob(bl, 'NIMEX_Pickup-Cost_' + tag(M.p) + (U.fmt === 'long' ? '_Long.png' : '_16x9.png')); say('บันทึกภาพแล้ว'); }).catch(function (e) { say(e.message || 'สร้างภาพไม่สำเร็จ', true); }).then(function () { b.disabled = false; }); };
     $('pcCopy').onclick = function () { var t = $('pcLine'), ok = function () { say('คัดลอกข้อความ LINE แล้ว'); }, old = function () { t.select(); document.execCommand('copy'); ok(); }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, old); else old(); };
     load();
   }
   function txt() { var v = U.txt[key()]; return v === undefined ? issues(CUR.M) : v; }
+  function fmtUI() { [].forEach.call(document.querySelectorAll('#pcFmt [data-f]'), function (b) { b.classList.toggle('on', b.dataset.f === U.fmt); }); $('pcSec').hidden = U.fmt !== 'long'; $('pcPrev').classList.toggle('long', U.fmt === 'long'); }
   var URLP = null;
   function draw() {
     if (!CUR) return; var M = CUR.M, t = txt(); $('pcLine').value = lineText(M, t);
-    return X().assets().then(function (A) { if (!CUR || CUR.M !== M) return; if (URLP) URL.revokeObjectURL(URLP); URLP = URL.createObjectURL(new Blob([svg(A, M, t)], { type: 'image/svg+xml' })); $('pcPrev').innerHTML = '<img alt="ตัวอย่างภาพสรุปรถเข้ารับและต้นทุน" src="' + URLP + '">'; });
+    if (!CUR.X) { CUR.X = deep(CUR.w[0], CUR.w[1], M.p, M.q); var fd = window.HUB_PICKLONG.find(M, CUR.X); $('pcFind').hidden = !fd.length; $('pcFind').innerHTML = '<b>เรื่องสำคัญ ' + fd.length + ' เรื่อง</b> <small>เห็นเฉพาะหน้านี้ ไม่อยู่ในภาพและข้อความ LINE</small><ol>' + fd.map(function (f) { return '<li><b>' + esc(f[0]) + '</b><span>' + esc(f[1]) + '</span></li>'; }).join('') + '</ol>'; }
+    return X().assets().then(function (A) { if (!CUR || CUR.M !== M) return; if (URLP) URL.revokeObjectURL(URLP); URLP = URL.createObjectURL(new Blob([image(A, M, t)], { type: 'image/svg+xml' })); $('pcPrev').innerHTML = '<img alt="ตัวอย่างภาพสรุปรถเข้ารับและต้นทุน" src="' + URLP + '">'; });
   }
   function load() {
-    var my = ++SEQ, F = window.HUB_FRAMES; CUR = null; $('pcOut').hidden = true; $('pcPrev').innerHTML = '';
+    var my = ++SEQ, F = window.HUB_FRAMES; CUR = null; $('pcOut').hidden = true; $('pcFind').hidden = true; $('pcPrev').innerHTML = ''; fmtUI();
     [].forEach.call(document.querySelectorAll('#pcMode [data-m]'), function (b) { b.classList.toggle('on', b.dataset.m === U.mode); });
     [].forEach.call(document.querySelectorAll('#pcBase [data-b]'), function (b) { b.classList.toggle('on', b.dataset.b === U.base); }); $('pcBase').hidden = U.mode !== 'D';
     say('กำลังดึงข้อมูลจาก Pickup Vehicle และ Inbound Cost…');
@@ -257,9 +263,26 @@
       var l1 = AD.pickup.latest(w[0]), l2 = AD.inbound.latest(w[1]), lt = l1 < l2 ? l1 : l2; if (!U.ref) U.ref = defRef(U.mode, lt); $('pcDate').value = U.ref;
       var r = build(w[0], w[1], U.mode, U.ref, U.base), M = r.M;
       if (M.on.AB.v == null && M.on.CC.v == null && M.cost.total.v == null) { say('ไม่มีข้อมูลช่วง ' + rng(M.p, 1) + ' · ข้อมูลล่าสุด Pickup ' + dTh(l1) + ' · Inbound ' + dTh(l2), true); return; }
-      CUR = r; $('pcOut').hidden = false; $('pcIss').value = txt(); say((M.p.full ? '' : 'ช่วงยังไม่จบ นับถึง ' + dTh(M.p.b) + ' · ') + (r.warn.length ? '⚠ ' + r.warn.join(' · ') : 'ข้อมูลครบทั้ง 2 ระบบ'), r.warn.length > 0); return draw();
+      r.w = w; CUR = r; $('pcOut').hidden = false; $('pcIss').value = txt(); say((M.p.full ? '' : 'ช่วงยังไม่จบ นับถึง ' + dTh(M.p.b) + ' · ') + (r.warn.length ? '⚠ ' + r.warn.join(' · ') : 'ข้อมูลครบทั้ง 2 ระบบ'), r.warn.length > 0); return draw();
     }).catch(function (e) { if (my === SEQ) say(e.message || 'ดึงข้อมูลไม่สำเร็จ', true); });
   }
+  /* ---------- ข้อมูลแบบยาว ---------- */
+  function deep(wp, wi, p, q) {
+    var P = AD.pickup, I = AD.inbound, ty = P.typeOf(wp), D = P.deep(wp, p.a, p.b), D0 = P.deep(wp, q.a, q.b), J = I.deep(wi, p.a, p.b, ty), J0 = I.deep(wi, q.a, q.b, ty);
+    var ps = [p], n = p.mode === 'D' ? 10 : 6; while (ps.length < n) { var f = ps[0]; ps.unshift(p.mode === 'D' ? prevOf(f, 'd') : p.mode === 'W' ? { mode: 'W', a: addD(f.a, -7), b: addD(monday(f.a), -2), full: true } : prevOf({ mode: 'M', a: f.a, b: f.b, full: true })); }
+    var tr = ps.map(function (x) { var a = P.pack(wp, x.a, x.b), c = I.pack(wi, x.a, x.b), z = function (g) { return c && c.t[g].trips ? c.t[g].pct : null; }, d = pd(x.a); return { l: p.mode === 'M' ? TM[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2) : dTh(x.a), oAB: a ? pct(a.AB.t) : null, oCC: a ? pct(a.CC.t) : null, cAB: z('AB'), cCC: z('CC') }; });
+    while (tr.length > 1 && tr[0].oAB == null && tr[0].oCC == null && tr[0].cAB == null && tr[0].cCC == null) tr.shift();
+    var hs = [], d; if (p.mode === 'D') hs = ps.slice(-6); else if (p.mode === 'W') for (d = p.a; d <= p.b; d = addD(d, 1)) hs.push({ a: d, b: d }); else for (d = p.a; d <= p.b; d = addD(monday(d), 7)) { var e = addD(monday(d), 6); hs.push({ a: d, b: e < p.b ? e : p.b }); }
+    var H = { cols: hs.map(function (x) { return x.a === x.b && p.mode !== 'M' ? TD[dow(x.a)] + ' ' + pd(x.a).getDate() : pd(x.a).getDate() + (x.a === x.b ? '' : '–' + pd(x.b).getDate()); }), dc: {} }, hp = hs.map(function (x) { return P.pack(wp, x.a, x.b); });
+    CUR.M.dcs.forEach(function (c) { H.dc[c.c] = hp.map(function (x) { var a = x && x.AB.dc[c.c], b = x && x.CC.dc[c.c]; return [a ? a[0] : 0, a ? a[1] : 0, b ? b[0] : 0, b ? b[1] : 0]; }); });
+    var E = { n: 0, over: 0, top: [] };
+    return { trend: tr, heat: H, job: [J && J.job, J0 && J0.job], type: [J && J.type, J0 && J0.type], xb: J ? J.xb : 0, route: J ? J.route : E, car: J ? J.car : { C: E, P: E }, grp: [D, D0], late: D };
+  }
+  function head(M) {
+    var p = M.p, n = workDays(p.a, p.b), o = { D: ['วันทำการ', '6 วันทำการล่าสุด', ''], W: ['สัปดาห์', 'รายวัน', 'วันที่ = วันจันทร์ของสัปดาห์'], M: ['เดือน', 'รายสัปดาห์ (วันที่)', p.full ? '' : 'เดือนล่าสุดยังไม่จบ'] }[p.mode];
+    return { mode: MODE[p.mode].t, range: rng(p, 1) + ' เทียบ ' + rng(M.q, 1) + (p.mode === 'D' ? '' : ' (' + n + ' วันทำการ)'), unit: o[0], heat: o[1], note: o[2], end: dTh(p.b, 1), opt: U.sec };
+  }
+  function image(A, M, t) { return U.fmt === 'long' ? window.HUB_PICKLONG.svg(A, M, CUR.X, head(M)) : svg(A, M, t); }
   function build(wp, wi, mode, ref, base) {
     var l1 = AD.pickup.latest(wp), l2 = AD.inbound.latest(wi), p = period(mode, ref, l1 < l2 ? l1 : l2), q = prevOf(p, base);
     var a = AD.pickup.pack(wp, p.a, p.b), b = AD.pickup.pack(wp, q.a, q.b), c = AD.inbound.pack(wi, p.a, p.b), d = AD.inbound.pack(wi, q.a, q.b);
