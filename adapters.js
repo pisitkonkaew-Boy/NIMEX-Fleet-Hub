@@ -20,6 +20,9 @@
   /* นับเที่ยวรถ CC แบบเดียวกับ ccStats ใน share.js ของหน้า Pickup (ฟังก์ชันนั้นไม่ได้เปิดให้เรียกจากภายนอก)
      เที่ยวที่ลูกค้าทุกรายมีบิลและกล่องเป็น 0 ไม่นับ · ถ้าหน้า Pickup เปลี่ยนกติกา ต้องแก้ตรงนี้ด้วย */
   function ccStats(P, T) {
+    /* [ปรับ 19/12/2569 · Hub v40] หน้า Pickup v40 เปิด P.ccStats ให้เรียกตัวเดียวกับหน้า CC แล้ว (รวมคาดการณ์รถที่ยังไม่ถึงคลัง
+       ประมาณการบิล/กล่องจากประวัติ และรถเสริม CC ที่ยังไม่สแกน) · ด้านล่างเป็นสำรองกรณีหน้า Pickup ยังเป็นรุ่นเก่า */
+    if (typeof P.ccStats === 'function') return P.ccStats(T);
     var L = P.__hubLi, src = P.state.allLineItems || P.state.lineItems; if (!L || L.src !== src) { L = P.__hubLi = { src: src, m: new Map() }; src.forEach(function (l) { L.m.set(l.idx, l); }); }
     var z = { n: 0, on: 0, de: 0, pe: 0 }, R = { all: { t: z }, trips: [] };
     T.forEach(function (t) {
